@@ -1,6 +1,9 @@
 {
   "name": "virtualcards",
   "version": "1.0.0",
+  "engines": {
+    "node": "20.x"
+  },
   "description": "virtual cards against humanity",
   "main": "server.js",
   "scripts": {
