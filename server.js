@@ -2,7 +2,7 @@
 //Lets require/import the HTTP module
 var http = require('http');
 var fs = require('fs');
-//var path = require('path');
+var path = require('path');
 var url = require('url');
 var util = require('util');
 var hashmap = require('./hashmap-2.0.4/hashmap');
@@ -1449,13 +1449,17 @@ function handleRequest(req, res) {
 			console.log('Discard');
 			var d = {};
 			d.pram = preamble(reqObj);
-			if (!d.pram.isOk)
-				return d;
+			if (!d.pram.isOk) {
+				res.end();
+				break;
+			}
 
 			//console.log('Discard ok1');
 			d.gameInfo = getGameIndex(games, d.pram);
-			if (!d.gameInfo.gameExists || !d.gameInfo.playerInGame)
-				return d;
+			if (!d.gameInfo.gameExists || !d.gameInfo.playerInGame || !games[d.gameInfo.index].heldCards) {
+				res.end();
+				break;
+			}
 
 			//console.log('Discard ok2');
 			d.cardsSubmitted = getCards(reqObj);
@@ -1572,7 +1576,7 @@ function handleRequest(req, res) {
                 gamesNames.push(games[game].game);
             }
             var giveThem = {};
-            giveThem.games = gameNames;
+            giveThem.games = gamesNames;
             res.write(JSON.stringify(giveThem));
             res.end();
             break;
@@ -1695,7 +1699,19 @@ function handleRequest(req, res) {
 }
 
 
+// The app folder is the current directory, because pages and cards are all read from './'
+function isInsideAppFolder(file) {
+    var relative = path.relative(path.resolve('.'), path.resolve(file));
+    return relative.split(path.sep)[0] != '..' && !path.isAbsolute(relative);
+}
+
 function doPageFile(file, reqObj, res) {
+    if (!isInsideAppFolder(file)) {
+        res.writeHead(404);
+        res.end();
+        return;
+    }
+
     try {
         var isHtml = file.toLowerCase().substr(-4) == 'html';
         var isCSS = file.toLowerCase().substr(-3) == 'css';

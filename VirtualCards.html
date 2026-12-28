@@ -1007,7 +1007,7 @@
                             .parent()
                             .attr('id');
 
-            var vote = currentVoteSelection.substr(currentVoteSelection.length-1, 1);
+            var vote = currentVoteSelection.substr('ansNumber'.length);
 
             cardApi.sendSomething(cardSelection, '/SubmitVote?Game='
                                     + encodeURIComponent( passName )
