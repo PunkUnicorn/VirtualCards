@@ -31,7 +31,7 @@ cardApi = {
         xmlhttp.send();
     },
 
-    sendSomething: function (takeMeWithYouSuccessILoveYou, thingParams, beforeSend, onSuccess, gameObj, passName, playerName) {
+    sendSomething: function (takeMeWithYouSuccessILoveYou, thingParams, beforeSend, onSuccess, gameObj, passName, playerName, onFailure) {
         var xmlhttp = new XMLHttpRequest();
 
         var url = this.getRoot(window.document.URL);
@@ -43,6 +43,8 @@ cardApi = {
             if (xmlhttp.readyState == 4) {
                 if (xmlhttp.status == 400 || xmlhttp.status == 200) {
                     onSuccess(takeMeWithYouSuccessILoveYou, gameObj, passName, playerName, xmlhttp);
+                } else if (onFailure) {
+                    onFailure();
                 }
             }
             
