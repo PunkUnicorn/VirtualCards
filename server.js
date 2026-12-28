@@ -1611,6 +1611,7 @@ function handleRequest(req, res) {
             retObj.list = [];
             //retObj.decks = getDeckList();
             retObj.game = pram.game;
+            retObj.roundCount = gameObj.roundCount;
             for (var player in gameObj.list) {
                 var name = gameObj.list[player];
                 var playerName = gameObj.list[player];

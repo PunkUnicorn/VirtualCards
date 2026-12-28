@@ -68,6 +68,11 @@
                                 + '&Active=' + JSON.stringify(true) );
 
                         autoUpdateSource.addEventListener('message', onMessage, false);
+
+                        // The game may have started while we were not connected to hear about it
+                        autoUpdateSource.addEventListener('open', function() {
+                            if (viewModel.isJoined()) showPlayers(viewModel.game());
+                        }, false);
                     }
                 }, 0, playerName);
             }
@@ -570,6 +575,7 @@
 
             var playersRequestCount = 0;
 
+            // Also takes a waiting player to the table if the game has started without them
             async function showPlayers(gameName) {
                 const requestNumber = ++playersRequestCount;
                 const responseText = await cardApi.get('/Players' + gameQuery(gameName));
@@ -590,6 +596,12 @@
                         renderClass: 'fa ' + (activity.isActive ? 'fa-play' : 'fa-hourglass-o')
                     };
                 }));
+
+                const isWaiting = viewModel.isJoined() && !viewModel.isCreator() && !viewModel.isStarted();
+                if (isWaiting && players.roundCount > 0) {
+                    viewModel.isStarted(true);
+                    playRound();
+                }
             }
          
         </script>

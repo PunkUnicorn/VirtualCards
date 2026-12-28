@@ -96,3 +96,21 @@ test('someone who joins after the start goes straight to the table', async ({ ne
     await bob.joinGame(inviteLink);
     await expectAtTheTable(bob);
 });
+
+test('someone still connecting when the game starts is taken to the table', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    const inviteLink = await alice.createGame(GAME);
+
+    // Bob has joined, but can't be called in until his live updates connect
+    const connecting = requestsTo(bob, '/Auto');
+    const release = await hold(bob, '/Auto');
+    await bob.joinGame(inviteLink);
+    await expect.poll(() => connecting.length).toBe(1);
+    await expect(bob.scoreboardRow('Alice')).toBeVisible();
+    await alice.startButton.click();
+    await expectAtTheTable(alice);
+
+    release();
+    await expectAtTheTable(bob);
+});
