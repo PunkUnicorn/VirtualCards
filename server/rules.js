@@ -1,0 +1,765 @@
+// The game rules: games, players, dealing, answers, votes, scores and rounds. Nothing here knows about web
+// requests or files, so tests can play a game by calling these functions. See tests/rules.test.js.
+//
+// A player's position in a game's `list` is their id for answers, votes and scores, so never sort the list
+// or remove anyone from it.
+'use strict';
+
+const hashmap = require('../hashmap-2.0.4/hashmap');
+const { WHITE, BLACK, makeUnderscoresTheSame } = require('./decks');
+
+// How many cards answer a question. -1 means any number.
+function countBlanks(question) {
+    const amounts = ['any', 'one', 'two', 'three', 'four'];
+    var count = (question.match(/______/g) || []).length;
+    if (count == 0) {
+        if (question[question.length-1] == '?') { //allow any number of cards if no blanks and no question mark
+            var inYourHand = question.indexOf('in your hand');
+            if (inYourHand > -1) {
+                var checkBeforeForAmount = question.substr(0, inYourHand); //'in your hand' specifies the number of cards as written quantity
+
+                for (var i=0; i < amounts.length; i++) {
+                    var foundAmount = checkBeforeForAmount.indexOf(amounts[i]);
+                    if (foundAmount > -1) {
+                        count = amounts.indexOf(amounts[i]);
+                        if (count == 0) {
+                            count = -1; //any
+                            //but look for a better option if available
+                            continue;
+                        }
+
+                        break;
+                    }
+                }
+            } else {
+                count = 1;
+            }
+        } else {
+            count = -1
+            for (var i=0; i < amounts.length; i++) {
+                var foundAmount = question.indexOf(amounts[i]);
+                if (foundAmount > -1) {
+                    count = amounts.indexOf(amounts[i]);
+                    if (count == 0) {
+                        count = -1; //any
+                        //but look for a better option if available
+                        continue;
+                    }
+
+                    break;
+                }
+            }
+
+        }
+    }
+
+    return count;
+}
+
+// or http://stackoverflow.com/questions/16801687/javascript-random-ordering-with-seed
+function shuffleArray(array) { //http://stackoverflow.com/questions/2450954/how-to-randomize-shuffle-a-javascript-array
+    var currentIndex = array.length;//, temporaryValue, randomIndex;
+
+    // While there remain elements to shuffle...
+    while (0 !== currentIndex) {
+
+        // Pick a remaining element...
+        const randomIndex = Math.floor(Math.random() * currentIndex);
+        currentIndex -= 1;
+
+        // And swap it with the current element.
+        const temporaryValue = array[currentIndex];
+        array[currentIndex] = array[randomIndex];
+        array[randomIndex] = temporaryValue;
+    }
+
+    return array;
+}
+
+function deckIsSelected(cardsObj, selectedDecks, cardIndex) {
+    const colours = [" (white)", " (black)"];
+    for (const colourIndex in colours) {
+        var colour = colours[colourIndex];
+        for (const deck in selectedDecks) {
+            const key = selectedDecks[deck];
+            var thisDeck = cardsObj.deckInfo.get(key + colour);
+            if (!thisDeck) continue;
+            if (thisDeck.startIndex <= cardIndex && thisDeck.endIndex >= cardIndex) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/*          _   _    _ _     _ _       _____               _
+           | | | |  | | |   (_) |     /  __ \             | |
+  __ _  ___| |_| |  | | |__  _| |_ ___| /  \/ __ _ _ __ __| |
+ / _` |/ _ \ __| |/\| | '_ \| | __/ _ \ |    / _` | '__/ _` |
+| (_| |  __/ |_\  /\  / | | | | ||  __/ \__/\ (_| | | | (_| |
+ \__, |\___|\__|\/  \/|_| |_|_|\__\___|\____/\__,_|_|  \__,_|
+  __/ |
+ |___/
+ */
+
+function getWhiteCard(games, gameInfo) {
+    return games[gameInfo.index].whiteCards[ games[gameInfo.index].whiteCardIndex++ ];
+}
+
+/*
+            _  ______ _            _    _____               _
+           | | | ___ \ |          | |  /  __ \             | |
+  __ _  ___| |_| |_/ / | __ _  ___| | _| /  \/ __ _ _ __ __| |
+ / _` |/ _ \ __| ___ \ |/ _` |/ __| |/ / |    / _` | '__/ _` |
+| (_| |  __/ |_| |_/ / | (_| | (__|   <| \__/\ (_| | | | (_| |
+ \__, |\___|\__\____/|_|\__,_|\___|_|\_\\____/\__,_|_|  \__,_|
+  __/ |
+ |___/
+ */
+
+function getBlackCard(games, gameInfo) {
+    var retval = games[gameInfo.index].blackCards[ games[gameInfo.index].blackCardIndex++ ];
+    return retval;
+}
+
+/*          _   _____                     _____          _
+           | | |  __ \                   |_   _|        | |
+  __ _  ___| |_| |  \/ __ _ _ __ ___   ___ | | _ __   __| | _____  __
+ / _` |/ _ \ __| | __ / _` | '_ ` _ \ / _ \| || '_ \ / _` |/ _ \ \/ /
+| (_| |  __/ |_| |_\ \ (_| | | | | | |  __/| || | | | (_| |  __/>  <
+ \__, |\___|\__|\____/\__,_|_| |_| |_|\___\___/_| |_|\__,_|\___/_/\_\
+  __/ |
+ |___/       */
+
+function getGameIndex(games, pram) {
+    var gameInfo = {};
+    gameInfo.index = 0;
+    gameInfo.gameExists = false;
+    gameInfo.playerInGame = false;
+    gameInfo.hasRound = false; // false until the creator starts the first round
+
+    for (; gameInfo.index < games.length; gameInfo.index++) {
+        if (games[gameInfo.index] == null) continue;
+        if (games[gameInfo.index].game == pram.game) {
+            gameInfo.gameExists = true;
+            gameInfo.hasRound = (games[gameInfo.index].round != null);
+            try {
+                if (!games[gameInfo.index].list) continue;
+            } catch(err) {
+                continue;
+            }
+
+            //console.log('players ' + games[gameInfo.index].list.length);
+
+            var playerIndex = games[gameInfo.index].list.indexOf(pram.playerName);
+            gameInfo.playerInGame = (playerIndex > -1) ? true : false;
+            break;
+        }
+    }
+    return gameInfo;
+};
+
+function hasCardsBeenDelt(games, gameInfo, pram) {
+    var retval = {};
+    retval.cardsDelt = false;
+    retval.hasCards = false;
+    try {
+        retval.cardsDelt = (games[gameInfo.index].heldCards.keys().length > 0);
+        retval.hasCards = games[gameInfo.index].heldCards.has(pram.playerName);
+    } catch (err) {
+        retval.cardsDelt = false ;
+    }
+    return retval;
+};
+
+function dealPlayerCards(games, gameInfo, heldCards, player) {
+    var cardArray = [];
+    const TENCARDS = 10;
+    for (var i = 0; i < TENCARDS; i++) {
+        var cardToAdd = getWhiteCard(games, gameInfo);
+        if (typeof cardToAdd == 'undefined') {
+
+
+            // HAVE RUN OUT OF CARDS
+
+
+        }
+        cardArray.push(cardToAdd);
+    }
+
+    heldCards.set(player, cardArray);
+};
+
+function canDoNextRoundCheck(gameObj, roundCount) {
+    var retObj = {};
+    retObj.waitForPriorRound = false;
+
+    var activeCount = 0;
+    var voteCount = 0;
+    var readyCount = 0;
+
+    retObj.playerNames = [];
+    retObj.isActive = [];
+    retObj.votes = [];
+    retObj.readyForNextRound = [];
+
+    retObj.checkPriorGame = (roundCount > 0);
+    if (retObj.checkPriorGame) {
+        for (var player in gameObj.round.players.list) { //gameObj.list) {
+            var playerName = gameObj.list[player];
+            retObj.playerNames.push(playerName);
+
+            var isActive = isPlayerActive(gameObj, playerName);
+            retObj.isActive.push(isActive);
+            if (isActive) {
+                activeCount++;
+                var voted = (gameObj.votes.has(playerName)) ? true : false;
+                if (voted) voteCount++;
+                retObj.votes.push(voted);
+                var ready = ( (gameObj.readyForNextRound.has(playerName)) ? gameObj.readyForNextRound.get(playerName) : false );
+                if (ready) readyCount++;
+                retObj.readyForNextRound.push( ready );
+            } else {
+                retObj.votes.push( true );
+                retObj.readyForNextRound.push( true );
+            }
+        }
+
+        retObj.allVoted = (voteCount == activeCount);
+        retObj.waitForPriorRound = !retObj.allVoted; //not everyone has yet voted
+
+        var readyCountOk = (readyCount == activeCount);
+        retObj.waitForPriorRound = retObj.waitForPriorRound || !readyCountOk;
+
+        retObj.allReady = (retObj.readyForNextRound.indexOf(false) == -1) ;
+        retObj.waitForPriorRound = retObj.waitForPriorRound || !retObj.allReady;
+    }
+
+    return retObj;
+};
+
+function isPlayerActive(gameObj, playerName) {
+    var hasThem = gameObj.playerActivity.has(playerName);
+    if (hasThem) {
+        return gameObj.playerActivity.get(playerName).isActive;
+    } else {
+        return false;
+    }
+}
+
+function setPlayerActive(gameObj, playerName, active) {
+    var hasThem = gameObj.playerActivity.has(playerName);
+    if (hasThem) {
+        gameObj.playerActivity.get(playerName).isActive = active;
+        return true;
+    }
+    return false;
+}
+
+function updateScore(gameObj) {
+    var playerScores = [];
+    for (var player in gameObj.list) { playerScores.push(0); }
+
+    for (var player in gameObj.list) {
+        var otherPlayerName = gameObj.list[player];
+
+        if (gameObj.votes.has( otherPlayerName )) {
+            var votedFor = gameObj.votes.get( otherPlayerName );
+            playerScores[ votedFor ] += 1;
+        }
+    }
+
+    for (var i in playerScores) {
+        updatePlayerScore(gameObj, gameObj.list[i], playerScores[i]);
+    }
+}
+
+function updatePlayerScore(gameObj, playerName, score){
+    var playerActivity = gameObj.playerActivity.get(playerName);
+    playerActivity.score += score;
+}
+
+const threeHOURS = 10800000;
+function purgeOldGames(games, now) {
+    //console.log('purging old games ', Date.now());
+    // delete games that haven't had activity for pfffft... 3 hours (give them time to have  second breakfast and watch an episode of Game of Thrones)
+    var deleteGames = [];
+    for (var game in games) {
+        if (games[game] == null) continue;
+        console.log('purging old games, looking at ', games[game].game);
+        var mostRecent = 0;
+        var keys = games[game].playerActivity.keys();
+        for (var activity in keys) {
+            var act = games[game].playerActivity.get(keys[activity]);
+            if (act.lastActivityOn > mostRecent) {
+                mostRecent = act.lastActivityOn
+                //console.log('purging old games, looking at ', games[game].game);
+            }
+        }
+
+        var testDate = now - threeHOURS;
+        if (mostRecent > 0 && mostRecent < testDate) {
+            deleteGames.push(games[game]);
+            console.log('purging old games, going to delete ', games[game].game);
+        }
+    }
+
+    for (var del in deleteGames) {
+        console.log('purging old games, deleting ', games[game].game);
+        var gameObj = deleteGames[del];
+
+        delete gameObj.votes;
+        delete gameObj.readyForNextRound;
+        delete gameObj.playerActivity;
+        if (gameObj.heldCards != null) delete gameObj.heldCards;
+        var nullMe = games.indexOf(gameObj);
+        games[nullMe] = null;
+        console.log('purging old games, deleted!');
+    }
+}
+
+// The rules for one set of decks and the games being played with them. Tests can pass their own `shuffle` and
+// `now` to get the same result every time.
+//
+//   allCards         from loadAllDecks()
+//   broadcastChange  called with (playerActivity, playerName) whenever a player does something
+//
+// In the functions returned, `pram` is { game, playerName }. The ones that return the round return it as that
+// player sees it, or null if they can't do that.
+function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = Date.now }) {
+    const games = []; // null where an old game was purged, so that other positions do not move
+
+    function replaceCards(games, gameInfo, pram, cards) {
+        var heldCards = games[gameInfo.index].heldCards;
+        var heldCardsIndexes = heldCards.get(pram.playerName);
+
+        var removeIndexes = [];
+        for (var cardIndex in heldCardsIndexes) {
+            var cardDesc = allCards[WHITE].deck[heldCardsIndexes[cardIndex]];
+            var removeIndex = cards.indexOf(cardDesc);
+            if (removeIndex > -1) removeIndexes.push( heldCardsIndexes[cardIndex] );
+        }
+
+        var removeIndexesIndexes = []; //yo dawg
+        for (var spentIndex in removeIndexes) {
+            for (var index in heldCardsIndexes) {
+                if (heldCardsIndexes[index] == removeIndexes[spentIndex]) {
+                    removeIndexesIndexes.push(index);
+                    break;
+                }
+            }
+        }
+
+        for (var removeThisIndexFromHeldCards in removeIndexesIndexes) {
+            //console.log('remove this index from heldCardsIndexes' + removeIndexesIndexes[removeThisIndexFromHeldCards]);
+            var newCard = getWhiteCard(games, gameInfo);
+            heldCardsIndexes.splice(removeIndexesIndexes[removeThisIndexFromHeldCards], 1, newCard);
+        }
+    };
+
+    function createDeck(games, gameInfo, decks) {
+        console.log('creating deck');
+
+        if (!decks)
+            decks = "";
+
+        if (!games[gameInfo.index].selectedDecks || games[gameInfo.index].selectedDecks.length == 0)
+            games[gameInfo.index].selectedDecks = decks.split(',').map(m => m.trim());
+
+
+
+
+
+        /* HERE IS THE TIME TO ADD CUSTOM DECKS INTO THE allCards ARRAY */
+
+
+
+
+        const selectedDecksArray = games[gameInfo.index].selectedDecks;
+        games[gameInfo.index].blackCards = [];
+        games[gameInfo.index].blackCardIndex = 0;
+        for (var cardIndex in allCards[BLACK].deck) { 
+            if (deckIsSelected(allCards[BLACK], selectedDecksArray, cardIndex))
+                games[gameInfo.index].blackCards.push(cardIndex);
+        }
+
+        games[gameInfo.index].whiteCards = [];
+        games[gameInfo.index].whiteCardIndex = 0;
+        for (var cardIndex in allCards[WHITE].deck) { 
+            if (deckIsSelected(allCards[WHITE], selectedDecksArray, cardIndex))
+                games[gameInfo.index].whiteCards.push(cardIndex);
+        }
+
+        games[gameInfo.index].blackCards = shuffle(games[gameInfo.index].blackCards);
+        games[gameInfo.index].whiteCards = shuffle(games[gameInfo.index].whiteCards);
+    };
+
+    function cloneRound(games, gameInfo, pram) {
+        var cloneOfRound = JSON.parse( JSON.stringify(games[gameInfo.index].round) );
+        var check = canDoNextRoundCheck(games[gameInfo.index], games[gameInfo.index].roundCount);
+
+        cloneOfRound.heldCards = [];
+
+        var heldCardsSource = games[gameInfo.index].heldCards;
+        var cards = heldCardsSource.get(pram.playerName);
+
+        var encodedCards = [];
+        for (var cardIndex in cards) {
+            encodedCards.push(allCards[WHITE].deck[cards[cardIndex]] );
+        }
+        cloneOfRound.heldCards = encodedCards;
+
+
+        var playerIndex =  cloneOfRound.players.list.indexOf(pram.playerName);
+        var playerName = games[gameInfo.index].list[playerIndex];
+
+        cloneOfRound.haveSubmitted = false;
+        try {
+            cloneOfRound.haveSubmitted = (cloneOfRound.players.submitted[playerIndex].length > 0);
+        } catch (err) { cloneOfRound.haveSubmitted = false; }
+
+        cloneOfRound.canVoteYet = false;
+        try {
+            const countOfSubmittedArray = cloneOfRound.players.submitted.filter(name => name!=null&&name.length > 0);
+            const countOfSubmitted = countOfSubmittedArray != null ? countOfSubmittedArray.length : 0;
+            //console.log(cloneOfRound);
+            var countOfActive=0;
+            const playersToCheck = cloneOfRound.players.list.forEach(function (value, index){
+                if (games[gameInfo.index].playerActivity.get(value).isActive) {
+                    countOfActive++;
+                }
+            });
+            cloneOfRound.canVoteYet = countOfSubmitted >= countOfActive;
+            console.log('#countOfSubmitted', countOfSubmitted);
+            console.log('#countOfActive', countOfActive);
+
+        } catch (err) { console.log(err); cloneOfRound.canVoteYet = false; }
+
+
+
+        cloneOfRound.haveVoted = false;
+        cloneOfRound.haveVoted = games[gameInfo.index].votes.has( playerName );
+        if (cloneOfRound.haveVoted) {
+            cloneOfRound.votedFor = games[gameInfo.index].votes.get( playerName );
+        } else {
+            cloneOfRound.votedFor = null;
+        }
+
+        var voteCount = 0;
+
+        cloneOfRound.players.voted = [];
+        for (var player in cloneOfRound.players.list) { cloneOfRound.players.voted.push(false); }
+
+        cloneOfRound.players.readyForNextRound = [];
+        for (var player in cloneOfRound.players.list) { cloneOfRound.players.readyForNextRound.push(false); }
+
+        var playerScores = [];
+        for (var player in cloneOfRound.players.list) { playerScores.push(0); }
+
+        var playerCount = 0;
+
+        //var encodedList = [];
+        cloneOfRound.isActive = isPlayerActive(games[gameInfo.index], playerName);
+        for (var player in cloneOfRound.players.list) {
+            var otherPlayerName = cloneOfRound.players.list[player];
+            //encodedList.push(encodeURIComponent( cloneOfRound.players.list[player]) );
+            if (games[gameInfo.index].votes.has( otherPlayerName )) {
+                var votedFor = games[gameInfo.index].votes.get( otherPlayerName );
+                cloneOfRound.players.voted[player] = true;
+                playerScores[ votedFor ] += 1;
+                voteCount++;
+            } else {
+                cloneOfRound.players.voted[player] = false;
+            }
+
+            if (isPlayerActive(games[gameInfo.index], cloneOfRound.players.list[player])) {
+                playerCount++;
+                if (games[gameInfo.index].readyForNextRound.has( otherPlayerName )) {
+                    cloneOfRound.players.readyForNextRound[player] = games[gameInfo.index].readyForNextRound.get( otherPlayerName );
+                } else {
+                    cloneOfRound.players.readyForNextRound[player] = false;
+                }
+            } else {
+                cloneOfRound.players.readyForNextRound[player] = true; //they're "ready" because they're not playing (i.e. don't wait for them)
+            }
+        }
+
+        var readyForNextRoundCount = 0;
+        for (var ready in cloneOfRound.players.readyForNextRound) {
+            if (cloneOfRound.players.readyForNextRound[ready]) {
+                readyForNextRoundCount++;
+            }
+        }
+        cloneOfRound.haveScores = false;
+
+        if (check.allVoted) {
+            cloneOfRound.scores = playerScores;
+            cloneOfRound.haveScores = true;
+        } else {
+            cloneOfRound.scores = [];
+        }
+
+        cloneOfRound.readyForNextRound = false;
+        if (cloneOfRound.haveScores) {
+            if (cloneOfRound.players.readyForNextRound.indexOf(false) == -1) {
+                cloneOfRound.readyForNextRound = true;
+            }
+        }
+
+        //cloneOfRound.list = encodedList;
+        return cloneOfRound;
+    };
+
+    function updateActivity(gameObj, playerName, lastActivity){
+        var hasThem = gameObj.playerActivity.has(playerName);
+        var playerActivity;
+        if (hasThem) {
+            playerActivity = gameObj.playerActivity.get(playerName);
+        } else {
+            playerActivity = {};
+            playerActivity.score = 0;
+            playerActivity.isActive = true;
+        }
+        playerActivity.lastActivityOn = now();
+        playerActivity.lastActivity = lastActivity;
+        if (!hasThem) gameObj.playerActivity.set(playerName, playerActivity);
+        broadcastChange(playerActivity, playerName);
+    }
+
+    function isInGame(pram) {
+        return getGameIndex(games, pram).playerInGame;
+    }
+
+    // Whether the first round has been created
+    function hasStarted(pram) {
+        return getGameIndex(games, pram).hasRound;
+    }
+
+    // The game this player is in, once its first round has started
+    function findRound(pram) {
+        var gameInfo = getGameIndex(games, pram);
+        return (gameInfo.gameExists && gameInfo.playerInGame && gameInfo.hasRound) ? gameInfo : null;
+    }
+
+    // Returns the game, or null if there is no such game
+    function joinGame(pram) {
+        var gameInfo = getGameIndex(games, pram);
+        if (!gameInfo.gameExists) return null;
+        var gameObj = games[gameInfo.index];
+
+        // if joining the game after its started
+        var cardState = hasCardsBeenDelt(games, gameInfo, pram);
+        var playerLateToJoin = (cardState.cardsDelt && !cardState.hasCards);
+        if (playerLateToJoin) {
+            dealPlayerCards(games, gameInfo, gameObj.heldCards, pram.playerName);
+            setPlayerActive(gameObj, pram.playerName, false);
+        }
+
+        if (!gameInfo.playerInGame) gameObj.list.push(pram.playerName);
+
+        updateActivity(gameObj, pram.playerName, playerLateToJoin ? 'Paws' : 'Joined');
+
+        return {
+            game: gameObj.game,
+            creator: gameObj.creator,
+            list: gameObj.list,
+            roundCount: gameObj.roundCount
+        };
+    }
+
+    // Does not add the creator as a player. They join separately
+    function createGame(pram) {
+        var gameObj = {};
+        gameObj.game = pram.game;
+        gameObj.list = [];
+        gameObj.creator = pram.playerName;
+        gameObj.createdOn = now();
+        gameObj.roundCount = 0;
+        gameObj.heldCards = null;
+        gameObj.votes = new hashmap.HashMap();
+        gameObj.readyForNextRound = new hashmap.HashMap();
+        gameObj.playerActivity = new hashmap.HashMap();
+        games.push(gameObj);
+        return gameObj;
+    }
+
+    // Every player's page asks for each new round. `current` is the round they are on, so only the first to ask
+    // once everyone is ready creates one. `decks` is the chosen deck titles, separated by commas, and only
+    // matters for the first round.
+    function createRound(pram, current, decks) {
+        var gameInfo = getGameIndex(games, pram);
+        if (!gameInfo.gameExists) return null;
+        var gameObj = games[gameInfo.index];
+
+        if (canDoNextRoundCheck(gameObj, gameObj.roundCount).waitForPriorRound) return null;
+
+        var initGame = (gameObj.roundCount == 0);
+        if (initGame) {
+            console.log('Decks:', decks);
+            createDeck(games, gameInfo, decks);
+            console.log('dealt cards');
+        }
+
+        // Only the creator can make the first round
+        var mayCreate = !initGame || pram.playerName === gameObj.creator;
+
+        // Any tom, dick or harry can make subsequent rounds as long as the round hasn't been created already
+        if (mayCreate && current == gameObj.roundCount) {
+            if (!startRound(games, gameInfo, initGame)) return null;
+            if (initGame) dealFirstCards(games, gameInfo);
+        }
+
+        return gameObj.round ? cloneRound(games, gameInfo, pram) : null;
+    }
+
+    // Returns false if there are no questions left
+    function startRound(games, gameInfo, initGame) {
+        console.log('allocating round info');
+
+        var gameObj = games[gameInfo.index];
+        var useIndex = getBlackCard(games, gameInfo);
+        if (typeof useIndex == 'undefined') {
+            // HAVE RUN OUT OF CARDS!!!!! (or no decks were selected)
+            return false;
+        }
+
+        //update scores from previous round, before its votes are cleared
+        if (!initGame) updateScore(gameObj);
+
+        var roundObj = {};
+        roundObj.question = makeUnderscoresTheSame(allCards[BLACK].deck[useIndex]);
+        roundObj.questionBlankCount = countBlanks(roundObj.question);
+        roundObj.players = { list:[], submitted:[], voted :[], readyForNextRound: [] };
+        // A copy, so that nobody waits for someone who joins during the round
+        roundObj.players.list = JSON.parse( JSON.stringify(gameObj.list) );
+        roundObj.game = gameObj.game; //(this is the game name)
+        roundObj.createdOn = now();
+        roundObj.roundCount = ( ++gameObj.roundCount );
+
+        gameObj.votes.clear();
+        gameObj.readyForNextRound.clear();
+        gameObj.round = roundObj;
+        return true;
+    }
+
+    function dealFirstCards(games, gameInfo) {
+        console.log('dealing first cards');
+        var gameObj = games[gameInfo.index];
+        gameObj.heldCards = new hashmap.HashMap();
+        for (const player of gameObj.round.players.list) {
+            dealPlayerCards(games, gameInfo, gameObj.heldCards, player);
+        }
+    }
+
+    function getRound(pram) {
+        var gameInfo = findRound(pram);
+        return gameInfo && cloneRound(games, gameInfo, pram);
+    }
+
+    function submitAnswer(pram, cardsSubmitted) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+
+        var blankCount = gameObj.round.questionBlankCount;
+        var rightCardsSubmitted = (cardsSubmitted.length == blankCount);
+        var anyCardsAllowed = (blankCount == -1 && cardsSubmitted.length > 0);
+        if (!rightCardsSubmitted && !anyCardsAllowed) return null;
+
+        var submitted = gameObj.round.players.submitted;
+        for (var s in submitted) {
+            if (JSON.stringify(submitted[s]) == cardsSubmitted) return null;
+        }
+
+        updateActivity(gameObj, pram.playerName, 'Answered');
+
+        submitted[gameObj.list.indexOf(pram.playerName)] = JSON.parse( JSON.stringify(cardsSubmitted) );
+        replaceCards(games, gameInfo, pram, cardsSubmitted);
+        return cloneRound(games, gameInfo, pram);
+    }
+
+    function discard(pram, cards) {
+        var gameInfo = getGameIndex(games, pram);
+        if (!gameInfo.gameExists || !gameInfo.playerInGame || !games[gameInfo.index].heldCards) return null;
+
+        replaceCards(games, gameInfo, pram, cards);
+        return cloneRound(games, gameInfo, pram);
+    }
+
+    // `vote` is the position in the game's list of the player being voted for. Returns whether it counted
+    function submitVote(pram, vote) {
+        var gameInfo = getGameIndex(games, pram);
+        if (!gameInfo.gameExists || !gameInfo.playerInGame) return false;
+        var gameObj = games[gameInfo.index];
+        if (!Number.isInteger(vote) || !(vote in gameObj.list)) return false;
+
+        gameObj.votes.set(pram.playerName.toString(), vote);
+        updateActivity(gameObj, pram.playerName, 'Voted');
+        return true;
+    }
+
+    // Says that this player is ready for the round after `current`
+    function readyForNextRound(pram, current) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+
+        // if the game round is already created don't worry about it
+        // hint: Next Round is clicked by all three players and the last of the three triggers the
+        // CreateRound. The other two still click Next Round but this is from the previous round
+
+        if (current == gameObj.roundCount) {
+            gameObj.readyForNextRound.set(pram.playerName.toString(), true);
+            updateActivity(gameObj, pram.playerName, 'Next');
+        } else if (current == 0) {
+            updateActivity(gameObj, pram.playerName, 'Next');
+        }
+
+        return cloneRound(games, gameInfo, pram);
+    }
+
+    // Nobody waits for a player who is not active
+    function setActive(pram, active) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+
+        if (!setPlayerActive(gameObj, pram.playerName, active)) return null;
+        updateActivity(gameObj, pram.playerName, active ? 'Back' : 'Away');
+        return cloneRound(games, gameInfo, pram);
+    }
+
+    // The first game with this name, or undefined
+    function findGame(name) {
+        return games.find(gameObj => gameObj != null && gameObj.game == name);
+    }
+
+    // Everyone in a game and what they last did, or null if there is no such game
+    function getPlayers(name) {
+        var gameObj = findGame(name);
+        if (!gameObj) return null;
+
+        var list = gameObj.list.filter(player => gameObj.playerActivity.has(player));
+        return {
+            activity: list.map(player => gameObj.playerActivity.get(player)),
+            list: list,
+            game: name,
+            roundCount: gameObj.roundCount
+        };
+    }
+
+    // The names of every game, or of the games that one player is in
+    function getGameNames(playerName) {
+        return games
+            .filter(gameObj => gameObj != null && (playerName === undefined || gameObj.list.indexOf(playerName) > -1))
+            .map(gameObj => gameObj.game);
+    }
+
+    return {
+        joinGame, createGame, createRound, getRound, submitAnswer, discard, submitVote, readyForNextRound,
+        setActive, isInGame, hasStarted, findGame, getPlayers, getGameNames,
+        purgeOldGames: () => purgeOldGames(games, now())
+    };
+}
+
+module.exports = { createRules, countBlanks, threeHOURS };

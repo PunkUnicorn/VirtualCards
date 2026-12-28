@@ -1,75 +1,13 @@
-// Regression tests for bugs in server.js. No dependencies: run with
+// Regression tests for bugs in the server. No dependencies: run with
 //   node --test tests/server-bugs.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { spawn } = require('node:child_process');
 const fs = require('node:fs');
-const http = require('node:http');
-const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const APP_FOLDER = path.join(__dirname, '..');
-
-function freePort() {
-    return new Promise((resolve, reject) => {
-        const probe = net.createServer();
-        probe.on('error', reject);
-        probe.listen(0, '127.0.0.1', () => {
-            const port = probe.address().port;
-            probe.close(() => resolve(port));
-        });
-    });
-}
-
-// Uses http.request rather than fetch, because fetch tidies up '..' before sending it
-function get(port, requestPath) {
-    return new Promise((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, path: requestPath, agent: false }, res => {
-            let body = '';
-            res.setEncoding('utf8');
-            res.on('data', chunk => body += chunk);
-            res.on('end', () => resolve({ status: res.statusCode, body }));
-            res.on('error', reject);
-        });
-        req.setTimeout(2000, () => req.destroy(new Error('no reply to ' + requestPath)));
-        req.on('error', reject);
-        req.end();
-    });
-}
-
-// Each test gets its own server, so one that crashes cannot fail the others
-async function startServer(t, { env = {}, onOutput } = {}) {
-    const port = await freePort();
-    const server = spawn(process.execPath, ['server.js'], {
-        cwd: APP_FOLDER,
-        env: { ...process.env, ...env, PORT: String(port) },
-        stdio: ['ignore', onOutput ? 'pipe' : 'ignore', onOutput ? 'pipe' : 'ignore']
-    });
-    if (onOutput) {
-        server.stdout.on('data', onOutput);
-        server.stderr.on('data', onOutput);
-    }
-    t.after(() => server.kill());
-
-    for (let attempt = 0; attempt < 100; attempt++) {
-        try {
-            await get(port, '/GetDeckList');
-            return port;
-        } catch (err) {
-            await new Promise(resolve => setTimeout(resolve, 100));
-        }
-    }
-    throw new Error('server did not start');
-}
-
-// Player names carry a checksum that the server verifies (see getPlayerChecksum in server.js)
-function signedPlayer(name) {
-    let hash = 0;
-    for (const character of name) hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;
-    return name + '_' + hash;
-}
+const { APP_FOLDER, get, startServer, signedPlayer } = require('./support/server');
 
 test('/Games lists the games and leaves the server running', async t => {
     const port = await startServer(t);
@@ -123,7 +61,8 @@ test('files the pages use are still served', async t => {
 test('files in the app folder that no page uses are not served', async t => {
     const port = await startServer(t);
 
-    for (const file of ['.git/config', '.gitignore', 'server.js', 'package.json', 'README.md', 'tests/epic.txt',
+    for (const file of ['.git/config', '.gitignore', 'server.js', 'server/rules.js', 'server/routes.js', 'SERVER/rules.js',
+        'sounds/../server/rules.js', 'server', 'package.json', 'README.md', 'tests/epic.txt',
         'cards/CaHUkMainBlack.txt', 'sounds/../server.js', 'sounds\\..\\server.js', './server.js', '/server.js']) {
         const reply = await get(port, '/' + file);
         assert.strictEqual(reply.status, 404, file);
@@ -164,7 +103,8 @@ test('requests before the first round get a reply and leave the server running',
         ['/PlayRoundUi?' + ann]: ''
     };
     for (const [request, body] of Object.entries(expected)) {
-        assert.deepStrictEqual(await get(port, request), { status: 200, body }, request);
+        const reply = await get(port, request);
+        assert.deepStrictEqual([reply.status, reply.body], [200, body], request);
     }
     assert.deepStrictEqual(JSON.parse((await get(port, '/Games')).body), { games: ['friday'] });
 });
