@@ -305,8 +305,8 @@ function purgeOldGames(games, now) {
     }
 
     for (var del in deleteGames) {
-        console.log('purging old games, deleting ', games[game].game);
         var gameObj = deleteGames[del];
+        console.log('purging old games, deleting ', gameObj.game);
 
         delete gameObj.votes;
         delete gameObj.readyForNextRound;
