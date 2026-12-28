@@ -171,4 +171,24 @@ class Player {
     }
 }
 
-module.exports = { test, expect };
+// Collects the requests a player's page sends to `path`.
+function requestsTo(player, path) {
+    const sent = [];
+    player.page.on('request', request => {
+        if (new URL(request.url()).pathname === path) sent.push(request.url());
+    });
+    return sent;
+}
+
+// Holds requests to `path` until the returned function is called.
+async function hold(player, path) {
+    let release;
+    const released = new Promise(resolve => { release = resolve; });
+    await player.page.route(url => url.pathname === path, async route => {
+        await released;
+        await route.continue();
+    });
+    return release;
+}
+
+module.exports = { test, expect, requestsTo, hold };

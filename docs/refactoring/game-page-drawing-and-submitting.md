@@ -1,10 +1,12 @@
 # Later work: untangle drawing from submitting in the game page
 
-**Status:** the game page is done (steps 1, 2, 3 and 6). Step 5 is not needed: Matthew chose to leave discarding as it is (option B). Only the lobby, step 4, is left.
+**Status:** finished. The game page (steps 1, 2, 3 and 6) and the lobby (step 4) are both done. Step 5 is not needed: Matthew chose to leave discarding as it is (option B).
 
 In the game page now, `cardSelect()` sends an answer and `onVoteClick()` sends a vote. `updateRoundSuccessFunc()` stores a refresh and starts any further requests, and `drawRound()`, `drawQuestion()` and `drawPlayers()` only draw. `tests/one-request.spec.js` checks that each answer or vote is sent once.
 
-The rest of this document is the original plan, so "How it works today" and the lists after it describe the page before that change.
+In the lobby now, `joinOrCreate()` and `onClickStart()` in `index.html` list their requests from top to bottom, and each request has its own request object, through `cardApi.get()`. `tests/lobby.spec.js` checks the order, and that someone joining while the game is being started does not leave everyone in the lobby, which the shared request object used to allow.
+
+The rest of this document is the original plan, so "How it works today" and the lists after it describe the pages before those changes.
 
 These notes describe commit `86450a2` (December 2026). Code is referred to by function name because line numbers will move. Behaviour marked *(checked)* was seen by playing a two-player round in a browser; the rest comes from reading the code.
 

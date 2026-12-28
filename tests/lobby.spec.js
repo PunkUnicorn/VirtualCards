@@ -1,0 +1,98 @@
+const { test, expect, requestsTo, hold } = require('./support/game');
+
+// Creating, joining and starting a game each take several requests. They have to go out in order, and
+// none may be lost when something else happens in the lobby at the same time.
+
+test.use({ questions: ['Why ______?', 'Who is ______?'] });
+
+const GAME = 'Friday night';
+
+async function expectAtTheTable(...players) {
+    for (const player of players) await expect(player.round).toHaveText('Round 1');
+}
+
+test('the lobby calls you "You" and everyone else by name', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    await bob.joinGame(await alice.createGame(GAME));
+
+    for (const player of [alice, bob]) {
+        await expect(player.page.locator('.blame-name')).toHaveCount(2);
+        await expect(player.scoreboardRow('Alice')).toBeVisible();
+        await expect(player.scoreboardRow('Bob')).toBeVisible();
+    }
+});
+
+test('a double click creates one game', async ({ newPlayer, serverUrl }) => {
+    const alice = await newPlayer('Alice');
+    const sent = requestsTo(alice, '/CreateGame');
+    await alice.page.goto(serverUrl);
+    await alice.page.locator('#pn').fill('Alice');
+    await alice.page.locator('#gn').fill(GAME);
+    await alice.page.getByRole('button', { name: 'Create game' })
+        .evaluate(button => { button.click(); button.click(); });
+
+    await expect(alice.scoreboardRow('Alice')).toBeVisible();
+    expect(sent).toHaveLength(1);
+});
+
+test('a game that could not be created can be created again', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    await alice.page.route(url => url.pathname === '/CreateGame', route => route.abort(), { times: 1 });
+
+    const failed = alice.page.waitForEvent('requestfailed', request => request.url().includes('/CreateGame'));
+    const created = alice.createGame(GAME);
+    await failed;
+    await alice.page.getByRole('button', { name: 'Create game' }).click();
+    await created;
+    await expect(alice.scoreboardRow('Alice')).toBeVisible();
+});
+
+test('waiting players are not called in until there is a round', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    await bob.joinGame(await alice.createGame(GAME));
+    await expect(alice.scoreboardRow('Bob')).toBeVisible();
+
+    const creating = requestsTo(alice, '/CreateRound');
+    const calling = requestsTo(alice, '/NextRound');
+    const release = await hold(alice, '/CreateRound');
+    await alice.startButton.click();
+    await expect.poll(() => creating.length).toBe(1);
+    await alice.page.waitForTimeout(300);
+    expect(calling).toHaveLength(0);
+
+    release();
+    await expectAtTheTable(alice, bob);
+});
+
+test('someone joining while the game is being started does not stop it', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    const inviteLink = await alice.createGame(GAME);
+    await expect(alice.page.locator('.blame-name')).toHaveCount(1);
+
+    const sent = requestsTo(alice, '/CreateRound');
+    const release = await hold(alice, '/CreateRound');
+    await alice.startButton.click();
+    await expect.poll(() => sent.length).toBe(1);
+
+    // Bob joining makes Alice's page fetch the list of players
+    const refreshed = alice.page.waitForResponse(response => new URL(response.url()).pathname === '/Players');
+    await bob.joinGame(inviteLink);
+    await refreshed;
+
+    release();
+    await expectAtTheTable(alice, bob);
+});
+
+test('someone who joins after the start goes straight to the table', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    const inviteLink = await alice.createGame(GAME);
+    await alice.startButton.click();
+    await expectAtTheTable(alice);
+
+    await bob.joinGame(inviteLink);
+    await expectAtTheTable(bob);
+});

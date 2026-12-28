@@ -9,6 +9,18 @@ cardApi = {
         return results === null ? "" : decodeURIComponent(results[1].replace(/\+/g, " "));
     },
 
+    // Sends one request and resolves to the text of the reply. Rejects if it fails.
+    get: async function(path) {
+        $('.wait-for-load').show();
+        try {
+            const response = await fetch(this.getRoot(window.document.URL) + path);
+            if (response.status != 200 && response.status != 400) throw new Error('unsuccessful request: ' + path);
+            return await response.text();
+        } finally {
+            $('.wait-for-load').hide();
+        }
+    },
+
     joinOrCreateThing: function(xmlhttp, slocation, userVal, passName, playerName, successFunc, joinOnly) {
         var requestIt = function () {
             if (xmlhttp.readyState == 4) {
