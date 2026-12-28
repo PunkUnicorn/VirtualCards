@@ -7,10 +7,11 @@ The game began as "select, then press a button" and was later changed to need as
 ## Commands
 
 ```
-node server.js                              # http://localhost:8080, or set PORT. Restart after editing server.js or cards/
+node server.js                              # http://localhost:8080, or set PORT. Restart after editing server.js, server/ or cards/
 npm ci                                      # test dependencies only
 npx playwright install chromium             # first time only
 npm run test:server                         # server tests, a few seconds
+node --test tests/rules.test.js             # just the game rules, no server needed
 npm test                                    # browser tests, a minute or so
 npx playwright test tests/full-round.spec.js   # one browser test file
 ```
@@ -21,14 +22,17 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 
 | File | What it is |
 | --- | --- |
-| `server.js` | Everything on the server: loading decks, game rules, routes (the `switch` in `handleRequest()`), live updates |
+| `server.js` | Starts the server. The rest is in `server/` |
+| `server/rules.js` | The game rules. No requests or files here, so they can be tested by calling them |
+| `server/routes.js` | One function per route (listed in `handleRequest()`), and which files can be downloaded |
+| `server/decks.js`, `live.js` | Loading decks; live updates to every page |
 | `index.html` | The lobby: create, join and start a game |
 | `VirtualCards.html` | The game page, served by `/PlayRoundUi`. Most of its logic is in inline scripts |
 | `javascripts/cardApi.js`, `cardUi.js` | Request helpers; card selection effects and `escapeHtml()` |
 | `cards/*.txt` | The decks, one card per line |
-| `tests/*.test.js` | Server tests, using Node's test runner |
+| `tests/*.test.js` | Server tests, using Node's test runner. `rules` and `decks` call the code directly; `replies` and `server-bugs` start a server |
 | `tests/*.spec.js` | Browser tests, using Playwright. Helpers are in `tests/support/game.js` |
-| `docs/refactoring/` | Plans for untangling the pages and splitting the server, with their status. Read the relevant one before refactoring |
+| `docs/refactoring/` | How the pages and the server were untangled, what must stay the same, and the known faults. Read the relevant one before refactoring |
 
 `hashmap-2.0.4/`, `jQuery.js`, `knockout-3-4-0.js`, `w3.css` and the Font Awesome files are third-party copies. Don't edit them.
 
@@ -45,8 +49,9 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 
 - **Drawing never sends requests.** In `VirtualCards.html`, clicks send answers and votes; `drawRound()`, `drawQuestion()` and `drawPlayers()` only draw. Mixing the two used to send answers twice.
 - **Escape anything a player can send.** Player names, game names and answers go through `cardUi.escapeHtml()` before going into HTML, or are set with `.text()`.
-- **Only listed files can be downloaded.** A new page or asset folder must be added to `PUBLIC_FILES` or `PUBLIC_FOLDERS` in `server.js`, or it returns 404. Never list the repository root, `cards/` or `server.js`.
+- **Only listed files can be downloaded.** A new page or asset folder must be added to `PUBLIC_FILES` or `PUBLIC_FOLDERS` in `server/routes.js`, or it returns 404. Never list the repository root, `cards/`, `server/` or `server.js`.
 - **Every route must finish its reply**, including for bad input. `/Auto` is the only one that stays open.
+- **Keep `server/rules.js` free of requests, replies and files.** Routes read the request and write the reply; rules decide what happens.
 - **Don't log environment variables or other secrets.**
 - **Keep the "unofficial fan game" notices and page titles, and `google6d0acb61f1c327bb.html`**, which proves to Google who owns the site.
 - **Discarding stays as it is.** On a one-blank question, picking a card submits it, so there is no chance to discard. Matthew chose this.
@@ -54,17 +59,17 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 ## Easy to get wrong
 
 - **A player's position in the game's `list` is their id** for answers, votes and scores. Never sort the list or remove anyone. The page shuffles answers, so don't use the position on screen.
-- **Player names carry a checksum**, as `name_hash`. `stringToHash()` is copied in `server.js` and both pages, and all three must agree. To call a route by hand, build the name as `signedPlayer()` does in `tests/server-bugs.test.js`.
+- **Player names carry a checksum**, as `name_hash`. `stringToHash()` is copied in `server/routes.js` and both pages, and all three must agree. To call a route by hand, build the name as `signedPlayer()` does in `tests/support/server.js`.
 - **Replies are inconsistent, and the pages rely on it.** Many failures return status 200 with an odd or empty body. The "What has to stay the same" table in `docs/refactoring/server-split.md` lists them.
-- **`server.js` has accidental globals** (such as `retObj`, `playerActivity` and `pram`), so adding `'use strict'` breaks it until they are declared.
+- **`server.js` must start the game whenever it is loaded.** Don't add a `require.main` check: some hosts load it from a script of their own.
 - **`games` contains `null`** where old games were purged. Loops must skip them.
 
 ## Adding a deck
 
-Add `cards/<Name>Black.txt` (questions) and `cards/<Name>White.txt` (answers), then a `loadDeckSimple()` line for each in `loadAllDecks()`.
+Add `cards/<Name>Black.txt` (questions) and `cards/<Name>White.txt` (answers), then a `loadDeckSimple()` line for each in `loadAllDecks()` in `server/decks.js`.
 
 - A line starting `Cards Against Humanity:` starts a deck and gives its title. Use the same title in both files: the lobby lists only the white titles, and a title selects the questions and answers that share it.
-- Write blanks as underscores. Without any, the number of cards comes from the question's wording, in `/CreateRound`.
+- Write blanks as underscores. Without any, the number of cards comes from the question's wording, in `countBlanks()`.
 - Loaded file names must end in `Black.txt` or `White.txt`, because `tests/support/fixture-decks.js` relies on it.
 
 ## Tests
