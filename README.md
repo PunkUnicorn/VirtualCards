@@ -32,3 +32,12 @@ https://github.com/flesler/hashmap
 
 -connect to localhost:8080 
  - BOOM
+
+
+# Tests
+
+Two simulated players join a game and play a full round in a real browser. Needs Node 20 or later.
+
+- `npm install`
+- `npx playwright install chromium` (first time only)
+- `npm test`
