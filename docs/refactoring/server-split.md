@@ -58,7 +58,6 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 
 The split left these as they were, so that nothing changed for players. Each is a separate change.
 
-- **`purgeOldGames()` can crash the server.** When it removes a game and the newest game in `games` was already removed by an earlier purge, its last log line reads the name of a `null` game. That ends every game in progress. The line should log `gameObj.game`.
 - Running out of cards is not handled. The code has two placeholder comments, `HAVE RUN OUT OF CARDS`. Hands get empty cards, and when no question is left the next round is never created.
 - Live updates go to every connected player in every game, and do not say which game they are about.
 - Live connections are stored by player name alone, so a second tab, or a player with the same name in another game, gets no updates.

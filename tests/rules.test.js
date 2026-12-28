@@ -198,3 +198,21 @@ test('games nobody has touched for three hours are removed', () => {
     assert.strictEqual(rules.getRound(ann), null);
     assert.ok(rules.joinGame(saturday), 'the other game still works');
 });
+
+test('an old game can be removed after a newer one already has been', () => {
+    const clock = { time: 1000 };
+    const { rules } = startGame({ clock });
+    const saturday = { game: 'saturday', playerName: 'cat' };
+    rules.createGame(saturday);
+    rules.joinGame(saturday);
+
+    // Saturday goes quiet while Friday plays on, then Friday goes quiet too
+    clock.time += threeHOURS + 1;
+    rules.joinGame(ann);
+    rules.purgeOldGames();
+    assert.deepStrictEqual(rules.getGameNames(), ['friday']);
+
+    clock.time += threeHOURS + 1;
+    rules.purgeOldGames();
+    assert.deepStrictEqual(rules.getGameNames(), []);
+});
