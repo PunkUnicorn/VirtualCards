@@ -2,7 +2,7 @@
 Implementation of Cards Against Humanity to use JavaScript. 
 
 ### Play it now!
-virtual-cards-ffa6abcwh8fhdkgb.uksouth-01.azurewebsites.net
+https://virtual-cards-ffa6abcwh8fhdkgb.uksouth-01.azurewebsites.net
 
 # TL;DR
 I had to dive in and write awful code, to be able to then regret it. Only then could I make the next learning step. Significant C++ then C# experience is not always the best thing; Javascript was, no: is, challenging because of its syntatactical simalarity to those two. This project is the shit javascript code I had to write to regret; I've learnt a lot only because of it. And while it's shit code, it's also a fun game. ✨🌟
