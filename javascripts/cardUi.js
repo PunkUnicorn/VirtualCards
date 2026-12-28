@@ -1,5 +1,16 @@
 ﻿
 cardUi = {
+    // Use this on any text that goes into a string of HTML. Without it, a browser runs whatever code
+    // another player has put in their name or answer.
+    escapeHtml: function (text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    },
+
     setCardSelectionEffects: function (card, isSelected) {
         var inWithTheNewNOTSelected = function (cardi, isSelected) {
             if (cardi.length == 0) return cardi;
