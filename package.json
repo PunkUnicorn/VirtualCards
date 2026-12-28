@@ -7,7 +7,8 @@
   "description": "virtual cards against humanity",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "playwright test",
+    "test:server": "node --test tests/*.test.js"
   },
   "repository": {
     "type": "git",
@@ -18,5 +19,9 @@
   "bugs": {
     "url": "https://github.com/PunkUnicorn/VirtualCards/issues"
   },
-  "homepage": "https://github.com/PunkUnicorn/VirtualCards#readme"
+  "homepage": "https://github.com/PunkUnicorn/VirtualCards#readme",
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "tabulator-tables": "4.8.2"
+  }
 }
