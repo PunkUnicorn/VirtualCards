@@ -1,4 +1,4 @@
-// Regression tests for bugs in server.js. No dependencies: run with
+// Regression tests for bugs in the server. No dependencies: run with
 //   node --test tests/server-bugs.test.js
 const test = require('node:test');
 const assert = require('node:assert');
@@ -61,7 +61,8 @@ test('files the pages use are still served', async t => {
 test('files in the app folder that no page uses are not served', async t => {
     const port = await startServer(t);
 
-    for (const file of ['.git/config', '.gitignore', 'server.js', 'package.json', 'README.md', 'tests/epic.txt',
+    for (const file of ['.git/config', '.gitignore', 'server.js', 'server/rules.js', 'server/routes.js', 'SERVER/rules.js',
+        'sounds/../server/rules.js', 'server', 'package.json', 'README.md', 'tests/epic.txt',
         'cards/CaHUkMainBlack.txt', 'sounds/../server.js', 'sounds\\..\\server.js', './server.js', '/server.js']) {
         const reply = await get(port, '/' + file);
         assert.strictEqual(reply.status, 404, file);

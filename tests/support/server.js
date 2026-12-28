@@ -58,7 +58,7 @@ async function startServer(t, { env = {}, args = [], onOutput } = {}) {
     throw new Error('server did not start');
 }
 
-// Player names carry a checksum that the server verifies (see getPlayerChecksum in server.js)
+// Player names carry a checksum that the server verifies (see getPlayerChecksum in server/routes.js)
 function signedPlayer(name) {
     let hash = 0;
     for (const character of name) hash = ((hash << 5) - hash + character.charCodeAt(0)) | 0;

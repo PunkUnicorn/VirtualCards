@@ -1,5 +1,5 @@
 // Preloaded into the server with `node -r`. Swaps the text of every file in cards/ for a small known
-// deck, so a test can say what kind of question comes up. server.js itself runs unmodified.
+// deck, so a test can say what kind of question comes up. The server itself runs unmodified.
 //
 // TEST_QUESTIONS is a JSON array of black cards.
 const fs = require('fs');
