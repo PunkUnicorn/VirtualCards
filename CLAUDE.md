@@ -1,0 +1,78 @@
+# VirtualCards
+
+An unofficial Cards Against Humanity fan game, played by several people in their browsers. One Node server holds every game in memory. There is no database, framework, build step or linter, and running the server needs no npm packages.
+
+The game began as "select, then press a button" and was later changed to need as few clicks as possible. **Keep clicks low:** don't add a button or confirmation to normal play without asking Matthew.
+
+## Commands
+
+```
+node server.js                              # http://localhost:8080, or set PORT. Restart after editing server.js or cards/
+npm ci                                      # test dependencies only
+npx playwright install chromium             # first time only
+npm run test:server                         # server tests, a few seconds
+npm test                                    # browser tests, a minute or so
+npx playwright test tests/full-round.spec.js   # one browser test file
+```
+
+Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both test suites on every push.
+
+## Where things are
+
+| File | What it is |
+| --- | --- |
+| `server.js` | Everything on the server: loading decks, game rules, routes (the `switch` in `handleRequest()`), live updates |
+| `index.html` | The lobby: create, join and start a game |
+| `VirtualCards.html` | The game page, served by `/PlayRoundUi`. Most of its logic is in inline scripts |
+| `javascripts/cardApi.js`, `cardUi.js` | Request helpers; card selection effects and `escapeHtml()` |
+| `cards/*.txt` | The decks, one card per line |
+| `tests/*.test.js` | Server tests, using Node's test runner |
+| `tests/*.spec.js` | Browser tests, using Playwright. Helpers are in `tests/support/game.js` |
+| `docs/refactoring/` | Plans for untangling the pages and splitting the server, with their status. Read the relevant one before refactoring |
+
+`hashmap-2.0.4/`, `jQuery.js`, `knockout-3-4-0.js`, `w3.css` and the Font Awesome files are third-party copies. Don't edit them.
+
+## How a round works
+
+1. The creator's first `/CreateRound` builds the decks and deals ten cards each. Later rounds can be created by any player's page.
+2. Picking the last card a question needs sends `/SubmitAnswer` straight away. "Any number" questions (`questionBlankCount` of -1) are the exception, and need the Submit button.
+3. Clicking an answer sends `/SubmitVote`.
+4. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
+
+`/Auto` is a server-sent event stream that says who did what. Pages respond by fetching `/UpdateRound` or `/Players`.
+
+## Rules to keep
+
+- **Drawing never sends requests.** In `VirtualCards.html`, clicks send answers and votes; `drawRound()`, `drawQuestion()` and `drawPlayers()` only draw. Mixing the two used to send answers twice.
+- **Escape anything a player can send.** Player names, game names and answers go through `cardUi.escapeHtml()` before going into HTML, or are set with `.text()`.
+- **Only listed files can be downloaded.** A new page or asset folder must be added to `PUBLIC_FILES` or `PUBLIC_FOLDERS` in `server.js`, or it returns 404. Never list the repository root, `cards/` or `server.js`.
+- **Every route must finish its reply**, including for bad input. `/Auto` is the only one that stays open.
+- **Don't log environment variables or other secrets.**
+- **Keep the "unofficial fan game" notices and page titles, and `google6d0acb61f1c327bb.html`**, which proves to Google who owns the site.
+- **Discarding stays as it is.** On a one-blank question, picking a card submits it, so there is no chance to discard. Matthew chose this.
+
+## Easy to get wrong
+
+- **A player's position in the game's `list` is their id** for answers, votes and scores. Never sort the list or remove anyone. The page shuffles answers, so don't use the position on screen.
+- **Player names carry a checksum**, as `name_hash`. `stringToHash()` is copied in `server.js` and both pages, and all three must agree. To call a route by hand, build the name as `signedPlayer()` does in `tests/server-bugs.test.js`.
+- **Replies are inconsistent, and the pages rely on it.** Many failures return status 200 with an odd or empty body. The "What has to stay the same" table in `docs/refactoring/server-split.md` lists them.
+- **`server.js` has accidental globals** (such as `retObj`, `playerActivity` and `pram`), so adding `'use strict'` breaks it until they are declared.
+- **`games` contains `null`** where old games were purged. Loops must skip them.
+
+## Adding a deck
+
+Add `cards/<Name>Black.txt` (questions) and `cards/<Name>White.txt` (answers), then a `loadDeckSimple()` line for each in `loadAllDecks()`.
+
+- A line starting `Cards Against Humanity:` starts a deck and gives its title. Use the same title in both files: the lobby lists only the white titles, and a title selects the questions and answers that share it.
+- Write blanks as underscores. Without any, the number of cards comes from the question's wording, in `/CreateRound`.
+- Loaded file names must end in `Black.txt` or `White.txt`, because `tests/support/fixture-decks.js` relies on it.
+
+## Tests
+
+- Add a test that fails before a bug fix and passes after it.
+- Browser tests use only what a player can see, through the `Player` class, so the code behind can be rewritten. Keep them that way.
+- Each test starts its own server on a free port, and browser tests block the internet. A new CDN file needs a local stand-in in `tests/support/game.js`.
+
+## Deploying
+
+Merging to `master` does not deploy. Matthew presses Sync in the Azure app's Deployment Center. That restarts the server, which ends every game in progress.
