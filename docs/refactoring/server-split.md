@@ -48,7 +48,7 @@ The pages depend on these replies, including the odd ones. Unless a row says oth
 | `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. |
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
-| `/UpdateRound` | Returns the plain text `error` if the player or game is unknown. The page checks for that exact word. |
+| `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
 | `/SubmitAnswer` | A rejected answer gets an empty reply. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
 | `/Players` | Players and their activity. Empty if the game is unknown. |
@@ -71,14 +71,14 @@ The pages depend on these replies, including the odd ones. Unless a row says oth
 - **Deck order matters.** Each deck is recorded as a start and end position in one long list, so cards must stay in the order they were loaded.
 - **Rules trigger live updates.** `updateActivity()` calls `broadcastChange()` directly. Pass that function in, so that tests can supply an empty one.
 - **Randomness and time.** Let tests supply the shuffle and the current time, so results are repeatable.
-- **New files must not be downloadable.** `doPageFile()` serves static files from the project folder. [PR 5](https://github.com/PunkUnicorn/VirtualCards/pull/5) blocks files outside that folder, but files inside it can still be fetched, so `server/` needs its own rule.
+- **Only listed files can be downloaded.** `doPageFile()` serves only what is in `PUBLIC_FILES` and `PUBLIC_FOLDERS` in `server.js`. `server/` is private without any extra rule. A new page, or a new folder of things a page uses, has to be added.
 - **Node versions disagree.** `package.json` asks for Node 20, but the Azure pipelines and GitHub workflows build with Node 10. Node's built-in test runner needs 18 or later, so line these up before running tests in the build.
 
 ## Known faults to leave for separate changes
 
 Fixing these during the move would make it hard to tell whether the move itself broke something.
 
-- Running out of cards is not handled. The code has two placeholder comments, `HAVE RUN OUT OF CARDS`. Hands get empty cards, and a round with no question left fails.
+- Running out of cards is not handled. The code has two placeholder comments, `HAVE RUN OUT OF CARDS`. Hands get empty cards, and when no question is left the next round is never created.
 - Live updates go to every connected player in every game, and do not say which game they are about.
 - Live connections are stored by player name alone, so a second tab, or a player with the same name in another game, gets no updates.
 - A vote is accepted before everyone has answered, and an answer can be changed after it is submitted. Only the page discourages this.

@@ -489,7 +489,7 @@ function getCards(reqObj) {
     catch(err) {
         console.log('erererr... ' + err);
     }
-    return cards;
+    return Array.isArray(cards) ? cards : [];
 };
 
 function getVote(reqObj) {
@@ -615,11 +615,13 @@ function getGameIndex(games, pram) {
     gameInfo.index = 0;
     gameInfo.gameExists = false;
     gameInfo.playerInGame = false;
+    gameInfo.hasRound = false; // false until the creator starts the first round
 
     for (; gameInfo.index < games.length; gameInfo.index++) {
         if (games[gameInfo.index] == null) continue;
         if (games[gameInfo.index].game == pram.game) {
             gameInfo.gameExists = true;
+            gameInfo.hasRound = (games[gameInfo.index].round != null);
             try {
                 if (!games[gameInfo.index].list) continue;
             } catch(err) {
@@ -1117,7 +1119,7 @@ function handleRequest(req, res) {
 
 
 
-                if (playerName.length == 0) { return null; }
+                if (playerName.length == 0) { res.end(); return; }
                 
 
 
@@ -1129,6 +1131,7 @@ function handleRequest(req, res) {
                 } else {
                     //console.log('taking', auto);
                     takeClientConnection(playerName, res, reqObj.req);
+                    res.end();
                 }
             };
 
@@ -1207,21 +1210,16 @@ function handleRequest(req, res) {
                 var phaseThreeRoundWeGoAgain = function(games, gameInfo, initGame) {
                     console.log('allocating round info');
 
-                    //update scores from previous round
-                    if (!initGame) updateScore(games[gameInfo.index]);
-
                     var roundObj = {};
                     var useIndex = getBlackCard(games, gameInfo);
                     if (typeof useIndex == 'undefined') {
-
-
-
-
-                        // HAVE RUN OUT OF CARDS!!!!!
-
-
-
+                        // HAVE RUN OUT OF CARDS!!!!! (or no decks were selected)
+                        return null;
                     }
+
+                    //update scores from previous round
+                    if (!initGame) updateScore(games[gameInfo.index]);
+
                     var question = allCards[BLACK].deck[useIndex];
                     const amounts = ['any', 'one', 'two', 'three', 'four'];
                     roundObj.question = makeUnderscoresTheSame(question);
@@ -1297,6 +1295,7 @@ function handleRequest(req, res) {
                 if (retObjPhaseOne.Current != games[retObjPhaseOne.gameInfo.index].roundCount) return true;
 
                 var roundObj = phaseThreeRoundWeGoAgain(games, retObjPhaseOne.gameInfo, initGame);
+                if (roundObj == null) return false;
 
 
                 var phaseFourTheCardsYoureDelt = function(games, gameInfo, roundObj) {
@@ -1351,7 +1350,7 @@ function handleRequest(req, res) {
 
             var check = canDoNextRoundCheck(gameObj, gameObj.roundCount);
 
-            if (retObjPhaseOne.result && !check.waitForPriorRound && doCreateRound(games, reqObj, retObjPhaseOne.pram, gameObj, retObjPhaseOne)) {
+            if (retObjPhaseOne.result && !check.waitForPriorRound && doCreateRound(games, reqObj, retObjPhaseOne.pram, gameObj, retObjPhaseOne) && gameObj.round) {
                 var clone = cloneRound(games, retObjPhaseOne.gameInfo, retObjPhaseOne.pram);
                 res.writeHeader(200, {"Content-Type": "text/plain"});
                 res.write( JSON.stringify(clone) );
@@ -1365,7 +1364,7 @@ function handleRequest(req, res) {
 
         case '/PlayRoundUi':
             var ok =false;
-            for (; ok = true;) {
+            while (true) {
                 var pram = preamble(reqObj);
                 if (!pram.isOk) break;
                 var gameInfo = getGameIndex(games, pram);
@@ -1397,7 +1396,7 @@ function handleRequest(req, res) {
                         return b;
 
                     b.gameInfo = getGameIndex(games, b.pram);
-                    if (!b.gameInfo.gameExists || !b.gameInfo.playerInGame)
+                    if (!b.gameInfo.gameExists || !b.gameInfo.playerInGame || !b.gameInfo.hasRound)
                         return b;
 
                     b.cardsSubmitted = getCards(reqObj);
@@ -1486,7 +1485,7 @@ function handleRequest(req, res) {
                     return b;
 
                 b.vote = getVote(reqObj);
-                if (b.vote == -1) return b;
+                if (!Number.isInteger(b.vote) || !(b.vote in games[b.gameInfo.index].list)) return b;
 
                 b.result = true;
                 return b;
@@ -1520,7 +1519,7 @@ function handleRequest(req, res) {
                 if (!pram.isOk) break;
                 var gameInfo = getGameIndex(games, pram);
 
-                if (!gameInfo.gameExists || !gameInfo.playerInGame) {
+                if (!gameInfo.gameExists || !gameInfo.playerInGame || !gameInfo.hasRound) {
                     res.write('error');
                     break;
                 }
@@ -1538,9 +1537,12 @@ function handleRequest(req, res) {
 
         case '/NextRound':
             var pram = preamble(reqObj);
-            if (!pram.isOk) break;
+            if (!pram.isOk) {
+                res.end();
+                break;
+            }
             var gameInfo = getGameIndex(games, pram);
-            if (!gameInfo.gameExists || !gameInfo.playerInGame) {
+            if (!gameInfo.gameExists || !gameInfo.playerInGame || !gameInfo.hasRound) {
                 res.write('error');
                 res.end();
                 break;
@@ -1632,7 +1634,7 @@ function handleRequest(req, res) {
                 if (!pram.isOk) return false;
 
                 var gameInfo = getGameIndex(games, pram);
-                if (!gameInfo.gameExists || !gameInfo.playerInGame) {
+                if (!gameInfo.gameExists || !gameInfo.playerInGame || !gameInfo.hasRound) {
                     res.write('error');
                     return false;
                 }
@@ -1699,14 +1701,25 @@ function handleRequest(req, res) {
 }
 
 
-// The app folder is the current directory, because pages and cards are all read from './'
-function isInsideAppFolder(file) {
+// Everything a browser may download. Any other file is private, so a new page, or a new folder of
+// things a page uses, has to be added here. Files are looked up in the current directory.
+const PUBLIC_FILES = [
+    'index.html',
+    'VirtualCards.html',
+    'favicon.ico',
+    '231PagesView.PNG',
+    '234PagesView4.PNG',
+    'google6d0acb61f1c327bb.html' // proves to Google who owns the site
+];
+const PUBLIC_FOLDERS = ['Christmas', 'fonts', 'javascripts', 'sounds', 'stylesheets'];
+
+function isPublicFile(file) {
     var relative = path.relative(path.resolve('.'), path.resolve(file));
-    return relative.split(path.sep)[0] != '..' && !path.isAbsolute(relative);
+    return PUBLIC_FILES.includes(relative) || PUBLIC_FOLDERS.includes(relative.split(path.sep)[0]);
 }
 
 function doPageFile(file, reqObj, res) {
-    if (!isInsideAppFolder(file)) {
+    if (!isPublicFile(file)) {
         res.writeHead(404);
         res.end();
         return;
@@ -1777,7 +1790,6 @@ function afterLoadDumpDecks(diag) {
     console.log('http://www.chris.com/ascii/');
     TEST_makeUnderscoresTheSame();
 };
-console.log('Port:', JSON.stringify(process.env));
 var server_port = process.env.PORT /*Heroku*/ || process.env.OPENSHIFT_NODEJS_PORT || 8080;
 var server_ip_address =  'intense-stream-56355.herokuapp.com' /*Heroku*/ || process.env.OPENSHIFT_NODEJS_IP || '127.0.0.1';
 var isHosted = (server_port != 8080);
@@ -1847,10 +1859,21 @@ function broadcastChange(playerActivity, playerName) {
 
 }
 
+// An error while answering one request must not stop the server, because that ends everyone's game
+function handleRequestSafely(req, res) {
+    try {
+        handleRequest(req, res);
+    } catch (err) {
+        console.log('request failed:', err);
+        if (!res.headersSent) res.writeHead(500);
+        res.end();
+    }
+}
+
 function startServer() {
 
     //Create a server
-    var server = http.createServer(handleRequest);
+    var server = http.createServer(handleRequestSafely);
 
     var purgeCycle = function() {
         setTimeout(function() { purgeOldGames(games, Date.now()); purgeCycle(); }, threeHOURS);

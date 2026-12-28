@@ -28,7 +28,6 @@ const test = base.test.extend({
         const url = `http://localhost:${port}`;
         const args = questions ? ['-r', path.join(__dirname, 'fixture-decks.js'), 'server.js'] : ['server.js'];
 
-        // server.js logs its whole environment, so give it only what it needs.
         const env = { PATH: process.env.PATH, PORT: String(port) };
         if (questions) env.TEST_QUESTIONS = JSON.stringify(questions);
 
