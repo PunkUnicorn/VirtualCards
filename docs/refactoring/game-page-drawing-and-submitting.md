@@ -1,7 +1,10 @@
 # Later work: untangle drawing from submitting in the game page
 
-**Status:** not started. **Risk:** medium, mostly timing and refreshes.
-**Do first:** the automated full-round test, so there is something to catch a broken round.
+**Status:** the game page is done (steps 1, 2, 3 and 6). Step 5 is not needed: Matthew chose to leave discarding as it is (option B). Only the lobby, step 4, is left.
+
+In the game page now, `cardSelect()` sends an answer and `onVoteClick()` sends a vote. `updateRoundSuccessFunc()` stores a refresh and starts any further requests, and `drawRound()`, `drawQuestion()` and `drawPlayers()` only draw. `tests/one-request.spec.js` checks that each answer or vote is sent once.
+
+The rest of this document is the original plan, so "How it works today" and the lists after it describe the page before that change.
 
 These notes describe commit `86450a2` (December 2026). Code is referred to by function name because line numbers will move. Behaviour marked *(checked)* was seen by playing a two-player round in a browser; the rest comes from reading the code.
 
@@ -62,7 +65,9 @@ Refreshes come from page load, the Refresh buttons, the player's own actions, an
 - Inside the `isAutoStart` block, the branch for the creator can never run, because the block already excludes the creator.
 - `setViewModelActivity()` declares its callback's parameters in a different order from how `joinOrCreateThing()` passes them. One visible effect is that the lobby never shows "You" beside the player's own name *(checked)*.
 
-## Decision for Matthew: how should discarding work?
+## Decision: how should discarding work?
+
+**Decided: B, leave it as it is.**
 
 On a one-blank question, picking a card submits it at once, so the player has no chance to discard. Across all decks that is 480 of 589 questions. Discarding only works on a question needing two or more cards before the last one is picked, or on an "any number" question.
 

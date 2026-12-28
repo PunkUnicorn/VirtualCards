@@ -78,6 +78,29 @@ const test = base.test.extend({
         });
 
         for (const context of contexts) await context.close();
+    },
+
+    // Two people meet in the lobby and end up at the same table.
+    startGame: async ({ newPlayer }, use) => {
+        await use(async () => {
+            const alice = await newPlayer('Alice');
+            const bob = await newPlayer('Bob');
+
+            const inviteLink = await alice.createGame('Friday night');
+            await bob.joinGame(inviteLink);
+            await expect(alice.scoreboardRow('Bob')).toBeVisible();
+
+            // Bob is taken to the table by Alice starting the game
+            await alice.startButton.click();
+            for (const player of [alice, bob]) {
+                await expect(player.round).toHaveText('Round 1');
+                await expect(player.hand).toHaveCount(10);
+                await expect(player.question).toBeVisible();
+            }
+            await expect(bob.question).toHaveText(await alice.question.textContent());
+
+            return { alice, bob };
+        });
     }
 });
 

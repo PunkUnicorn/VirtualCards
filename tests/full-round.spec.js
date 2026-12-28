@@ -1,26 +1,5 @@
 const { test, expect } = require('./support/game');
 
-// Two people meet in the lobby and end up at the same table.
-async function startGame(newPlayer) {
-    const alice = await newPlayer('Alice');
-    const bob = await newPlayer('Bob');
-
-    const inviteLink = await alice.createGame('Friday night');
-    await bob.joinGame(inviteLink);
-    await expect(alice.scoreboardRow('Bob')).toBeVisible();
-
-    // Bob is taken to the table by Alice starting the game
-    await alice.startButton.click();
-    for (const player of [alice, bob]) {
-        await expect(player.round).toHaveText('Round 1');
-        await expect(player.hand).toHaveCount(10);
-        await expect(player.question).toBeVisible();
-    }
-    await expect(bob.question).toHaveText(await alice.question.textContent());
-
-    return { alice, bob };
-}
-
 // The two kinds of question reach the server in different ways, so play a full round of each.
 const kinds = [
     {
@@ -41,8 +20,8 @@ for (const { name, questions, cardsToPick, pressSubmit } of kinds) {
     test.describe(name, () => {
         test.use({ questions });
 
-        test('two players finish a round and start the next', async ({ newPlayer }) => {
-            const { alice, bob } = await startGame(newPlayer);
+        test('two players finish a round and start the next', async ({ startGame }) => {
+            const { alice, bob } = await startGame();
             const firstQuestion = await alice.question.textContent();
             expect(questions).toContain(firstQuestion);
 
@@ -115,8 +94,8 @@ for (const { name, questions, cardsToPick, pressSubmit } of kinds) {
     });
 }
 
-test('two players are dealt cards from the real decks', async ({ newPlayer }) => {
-    const { alice, bob } = await startGame(newPlayer);
+test('two players are dealt cards from the real decks', async ({ startGame }) => {
+    const { alice, bob } = await startGame();
 
     const cards = [...await alice.hand.allTextContents(), ...await bob.hand.allTextContents()];
     expect(cards.filter(text => text.trim().length > 0)).toHaveLength(20);

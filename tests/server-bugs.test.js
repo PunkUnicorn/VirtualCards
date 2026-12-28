@@ -134,11 +134,11 @@ test('a vote is sent for the player whose answer was picked', () => {
             soundOn: false,
             cardSelection: [],
             currentVoteSelection: '',
-            $: () => ({ parent: () => ({ attr: () => 'ansNumber' + playerIndex }) }),
+            voteInFlight: false,
             cardApi: { sendSomething: (cards, request) => sent.push(request) }
         };
         vm.runInNewContext(source[0], sandbox);
-        sandbox.onSubmitVote(null, { o: { isActive: true } }, 'friday', 'ann_1');
+        sandbox.onSubmitVote(String(playerIndex), { o: { isActive: true } }, 'friday', 'ann_1');
 
         assert.strictEqual(sent.length, 1);
         assert.strictEqual(new URL(sent[0], 'http://localhost').searchParams.get('Vote'), String(playerIndex));
