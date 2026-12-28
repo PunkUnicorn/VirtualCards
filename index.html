@@ -280,7 +280,6 @@
             ko.applyBindings(viewModel);
             var table = null;
 
-            xmlhttp = new XMLHttpRequest();
             var onSuccess = function (takeMeWithYouSuccessILoveYou, gameObj, passName, playerName, xmlhttp) {
                 decks = JSON.parse(xmlhttp.response);                
 
@@ -482,36 +481,24 @@
                 }, 1000);
             };
 
-            function onClickStart(event) {
-                var startGameLocation = '';
-
-                var success = function (responseText, viewModel, gameName, playerName, isCreator) {
-                    startGameLocation = cardApi.getRoot(window.document.URL) + '/NextRound?Game=' + encodeURIComponent( viewModel.game() ) + '&Player=' + encodeURIComponent( playerName ) + '&Current=0';
-                    cardApi.joinOrCreateThing(xmlhttp, startGameLocation, viewModel, viewModel.game(), playerName, playRound, true);
-                };
-
+            async function onClickStart() {
                 if (viewModel.isCreator()) {
-                    createRoundLocation = cardApi.getRoot(window.document.URL) + '/CreateRound?Game=' + encodeURIComponent(viewModel.game()) + '&Player=' + encodeURIComponent(playerName) + '&Current=0';
-
-                    createRoundLocation += '&Decks=' + getSelectedDecksParam();
-
-                    cardApi.joinOrCreateThing(xmlhttp, createRoundLocation, viewModel, viewModel.game(), playerName, success, viewModel.isCreator);
-                } else {
-                    playRound();
+                    const query = gameQuery(viewModel.game()) + '&Current=0';
+                    await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam());
+                    // This calls the waiting players in, so there has to be a round for them first
+                    await cardApi.get('/NextRound' + query);
                 }
+                playRound();
             }
 
-            function onHaveJoined(gameName, playerName, viewModel, responseObj) {
-                var link = cardApi.getRoot(window.document.URL) + '/?Game=' + encodeURIComponent( gameName) + '&Invite=' + encodeURIComponent( playerName) ;
+            function gameQuery(gameName) {
+                return '?Game=' + encodeURIComponent(gameName) + '&Player=' + encodeURIComponent(playerName);
+            }
+
+            function showInviteLink(gameName) {
+                const link = cardApi.getRoot(window.document.URL) + '/?Game=' + encodeURIComponent(gameName) + '&Invite=' + encodeURIComponent(playerName);
                 $('#txtGameLink').val(link);
                 $('#creatorInviteLink').val(link);
-
-                if (typeof responseObj != 'undefined' && responseObj != null) {
-                    viewModel.isCreator( (responseObj.creator == playerName) );
-                    viewModel.creator(responseObj.creator);
-                }
-
-                setViewModelActivity(viewModel, gameName, playerName);
             }
 
             function getSelectedDecksParam() {
@@ -535,122 +522,75 @@
                 return hash; 
             } 
 
-            function joinOrCreate(viewModel) {
-                var pn = viewModel.player()+'_';
-                var non=stringToHash(viewModel.player());
-                playerName = pn+non;//viewModel.player(pn+non);
+            var isJoining = false;
 
-                var root = cardApi.getRoot(window.document.URL);
+            // Joins the game, creating it first if there isn't one. Once joined, only refreshes the players.
+            async function joinOrCreate(viewModel) {
+                if (isJoining) return;
+
+                playerName = viewModel.player() + '_' + stringToHash(viewModel.player());
+                const gameName = viewModel.game();
 
                 if (viewModel.isJoined()) {
-                    onHaveJoined(viewModel.game(), playerName, viewModel, null);
+                    showPlayers(gameName);
                     return;
                 }
 
+                isJoining = true;
+                try {
+                    const query = gameQuery(gameName);
 
-                var joinGameLocation = root + '/JoinGame?Game=' + encodeURIComponent( viewModel.game() ) + '&Player=' + encodeURIComponent( playerName );
-                var joinSuccessFunc = function (responseText, viewModel, gameName, playerName, joinOnly) {
-                    initAutoRefreshPush( playerName );
-                    var responseObj = JSON.parse(responseText);
-                    if (responseObj.game == gameName) {
+                    let game = JSON.parse(await cardApi.get('/JoinGame' + query));
+                    initAutoRefreshPush(playerName);
 
-                        viewModel.isJoined(true);
-                        viewModel.isStarted(responseObj.roundCount > 0);
-
-                        onHaveJoined(gameName, playerName, viewModel, responseObj);
-
-                    } else {
-                        // var pn = viewModel.player()+'_';
-                        // var non=stringToHash(viewModel.player());
-                        // console.log(pn+non);
-                        // var playerName = pn+non;//viewModel.player(pn+non);
-
-                        var createGameLocation = root + '/CreateGame?Game=' + encodeURIComponent( viewModel.game() ) + '&Player=' + encodeURIComponent( playerName );
-                        var createSuccessFunc = function (responseText, viewModel, gameName, playerName, joinOnly) {
-                            cardApi.joinOrCreateThing(/*closure->*/xmlhttp, joinGameLocation, viewModel, gameName, playerName, joinSuccessFunc, true);
-
-                            viewModel.creator(playerName);
-                        }
-
-                        if (!joinOnly) {
-                            cardApi.joinOrCreateThing(xmlhttp, createGameLocation, viewModel, gameName, playerName, createSuccessFunc, false); //, SELECTED DECKS
-                        }
+                    if (game.game != gameName) {
+                        await cardApi.get('/CreateGame' + query);
+                        game = JSON.parse(await cardApi.get('/JoinGame' + query));
+                        if (game.game != gameName) return;
                     }
 
-                    if (joinOnly) {
-                        if (!viewModel.isCreator()) {
-                            nextRoundLocation = cardApi.getRoot(window.document.URL) + '/NextRound?Game=' + encodeURIComponent( viewModel.game() ) + '&Player=' + encodeURIComponent( playerName) + '&Current=0';
-                            cardApi.joinOrCreateThing(xmlhttp, nextRoundLocation, viewModel, viewModel.game(), playerName, function() {}, true);
-                        } // creators do next round after creating the round to ensure the 'Next' event listened by other players is done after the creator clicks start
-                    }
-
-
-                    const isAutoStart = viewModel.isJoined() && viewModel.isStarted();
-
-                    if (isAutoStart && !viewModel.isCreator()) {
-                        var startGameLocation = '';
-                        var success = function (responseText, viewModel, gameName, playerName, isCreator) {
-                            startGameLocation = cardApi.getRoot(window.document.URL) + '/NextRound?Game=' + encodeURIComponent(viewModel.game()) + '&Player=' + encodeURIComponent(playerName) + '&Current=0';
-
-                            cardApi.joinOrCreateThing(xmlhttp, startGameLocation, viewModel, viewModel.game(), playerName, playRound, true);
-                        }
-
-                        if (viewModel.isCreator()) {
-                            createRoundLocation = cardApi.getRoot(window.document.URL) + '/CreateRound?Game=' + encodeURIComponent(viewModel.game()) + '&Player=' + encodeURIComponent(playerName) + '&Current=0';
-
-                            cardApi.joinOrCreateThing(xmlhttp, createRoundLocation, viewModel, viewModel.game(), playerName, success, viewModel.isCreator);
-                        } else {
-                            onClickStart();
-                        }
-                    }
+                    viewModel.isJoined(true);
+                    viewModel.isStarted(game.roundCount > 0);
+                    viewModel.isCreator(game.creator == playerName);
+                    viewModel.creator(game.creator);
+                } finally {
+                    isJoining = false;
                 }
 
-                cardApi.joinOrCreateThing(xmlhttp, joinGameLocation, viewModel, viewModel.game(), playerName, joinSuccessFunc, false);
+                showInviteLink(gameName);
+                showPlayers(gameName);
+
+                // The creator of a game in progress goes back in by clicking Start
+                if (viewModel.isStarted() && !viewModel.isCreator()) playRound();
             }
 
             function onClickJoinCreate(event, viewModel) {
                 joinOrCreate(viewModel);
             }
 
-            var setViewModelActivity = function (viewModel, passName, playerName) {
-                var onSuccess = function(responseText, passName, playerName, joinOnly) {
-                    if (responseText.length == 0) return;
-                    var blame = JSON.parse(responseText);
+            var playersRequestCount = 0;
 
-                    var getActivityIcon = function(retObj, player) {
-                        return (retObj.activity[player].isActive) ? 'fa-play' : 'fa-hourglass-o';
+            async function showPlayers(gameName) {
+                const requestNumber = ++playersRequestCount;
+                const responseText = await cardApi.get('/Players' + gameQuery(gameName));
+                if (requestNumber != playersRequestCount) return; // a newer list is on its way
+                if (responseText.length == 0) return;
+
+                const players = JSON.parse(responseText);
+                const now = Date.now();
+                viewModel.activity(players.list.map(function(name, index) {
+                    const activity = players.activity[index];
+                    const sinceActive = new Date(Math.max(0, now - activity.lastActivityOn));
+                    return {
+                        playerId: 'blame' + index,
+                        displayName: (name == playerName) ? 'You' : name.split('_')[0],
+                        lastActivity: activity.lastActivity,
+                        when: sinceActive.getMinutes() + 'm ' + sinceActive.getSeconds() + 's ',
+                        score: activity.score.toString(),
+                        renderClass: 'fa ' + (activity.isActive ? 'fa-play' : 'fa-hourglass-o')
                     };
-
-                    var now = new Date();
-                    var activityDate = new Date();
-                    var activity = [];
-                    for (var player in blame.list) {
-                        var activityObj = {};
-                        activityObj.playerId = 'blame' + player;
-                        activityObj.lastActivity = blame.activity[player].lastActivity;
-
-                        var isMe = (blame.list[player] == playerName);
-                        activityObj.displayName = (isMe) ? 'You' : blame.list[player].split('_')[0];
-
-                        var diff = now.getTime() - blame.activity[player].lastActivityOn;
-                        if  (diff < 0) diff = 0;
-                        activityDate.setTime(diff);
-                        activityObj.when = '' + activityDate.getMinutes() + 'm '+activityDate.getSeconds() + 's ';
-
-                        activityObj.score = blame.activity[player].score.toString() ;
-                        activityObj.renderClass = 'fa ' + getActivityIcon(blame, player);
-                        activity.push(activityObj);
-                    }
-
-                    viewModel.activity(activity);
-                };
-                if (passName.length > 0) {
-                    var root = cardApi.getRoot(window.document.URL);
-                    var gameInfoLocation = root + '/Players?Game=' + encodeURIComponent( viewModel.game() ) + '&Player=' + encodeURIComponent( playerName);
-                    cardApi.joinOrCreateThing(xmlhttp, gameInfoLocation, self, passName, playerName, onSuccess, false);
-                }
-            };
-
+                }));
+            }
          
         </script>
     </body>

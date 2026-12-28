@@ -1,26 +1,6 @@
-const { test, expect } = require('./support/game');
+const { test, expect, requestsTo, hold } = require('./support/game');
 
 // Each answer or vote is sent once, by the player's click, however the page is refreshed around it.
-
-// Collects the requests a player's page sends to `path`.
-function requestsTo(player, path) {
-    const sent = [];
-    player.page.on('request', request => {
-        if (new URL(request.url()).pathname === path) sent.push(request.url());
-    });
-    return sent;
-}
-
-// Holds requests to `path` until the returned function is called.
-async function hold(player, path) {
-    let release;
-    const released = new Promise(resolve => { release = resolve; });
-    await player.page.route(url => url.pathname === path, async route => {
-        await released;
-        await route.continue();
-    });
-    return release;
-}
 
 async function refresh(player) {
     const refreshed = player.page.waitForResponse(response => new URL(response.url()).pathname === '/UpdateRound');
