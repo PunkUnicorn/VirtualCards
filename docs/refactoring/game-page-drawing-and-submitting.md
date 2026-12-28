@@ -42,7 +42,7 @@ The aim is that **a player's action sends the answer or vote, and drawing only d
 `onVoteClick()` marks the choice with a gavel, shows the old Vote button, and calls `onSubmitVote()` 100 ms later. `onSubmitVote()` then works out the vote by looking for the gavel on the page.
 
 - Clicking the same answer twice within 100 ms removes the gavel, so both delayed calls throw an error and no vote is sent *(checked)*. The player has to click again.
-- The vote is the **last character** of the element id, so `ansNumber12` votes for player 2. Votes are wrong for any player at position 10 or later (counting from 0), which means games of 11 or more players.
+- In the commit described here, votes for the 11th player onwards go to the wrong person. [PR 5](https://github.com/PunkUnicorn/VirtualCards/pull/5) fixes this, so it is not part of this work. Check that it has been merged before starting.
 
 ### Refreshing
 
@@ -79,7 +79,7 @@ Steps 1 to 4 below do not depend on this answer.
 Make each step its own small pull request, and play a round after each.
 
 1. **Submit answers from the click.** Move the "enough cards picked" check out of `refreshQuestionText()` and into the card-click path. Add an "answer in flight" flag so a second click or a refresh cannot send it again, and clear the flag if the request fails. `sendSomething()` has no failure callback today, so it needs one.
-2. **Submit votes from the click.** Have `onVoteClick()` pass the chosen player's number straight to `onSubmitVote()`, taken from a data attribute instead of the element id. This removes the 100 ms delay and both voting faults above.
+2. **Submit votes from the click.** Have `onVoteClick()` pass the chosen player's number straight to `onSubmitVote()`, taken from a data attribute instead of the element id. This removes the 100 ms delay and the double-click fault above. [PR 5](https://github.com/PunkUnicorn/VirtualCards/pull/5) adds a test, in `tests/server-bugs.test.js`, that runs `onSubmitVote()` on its own and expects it to read the element id, so update that test in the same change.
 3. **Separate fetching from drawing.** Split `updateRoundSuccessFunc()` into storing the state, deciding what changed, and drawing. Split `allocateBlame()` into fetching and drawing.
 4. **Flatten the lobby.** Rewrite `joinOrCreate()` and `onClickStart()` as a straight sequence of steps, with a separate request object for each call. Keep the order of requests.
 5. **Build the discard behaviour** that was chosen above.

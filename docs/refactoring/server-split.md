@@ -1,7 +1,7 @@
 # Later work: split the server into decks, rules and routes
 
 **Status:** not started. **Risk:** medium.
-**Do last:** after the full-round test exists, the server crash and file leak fix is merged, and preferably after the [game page work](game-page-drawing-and-submitting.md).
+**Do last:** after the full-round test exists, the server crash and file leak fix ([PR 5](https://github.com/PunkUnicorn/VirtualCards/pull/5)) is merged, and preferably after the [game page work](game-page-drawing-and-submitting.md).
 
 These notes describe commit `86450a2` (December 2026), before the crash and file leak fix. That fix changes `server.js`, so check these notes against the code before starting. Code is referred to by function name because line numbers will move.
 
@@ -71,7 +71,7 @@ The pages depend on these replies, including the odd ones. Unless a row says oth
 - **Deck order matters.** Each deck is recorded as a start and end position in one long list, so cards must stay in the order they were loaded.
 - **Rules trigger live updates.** `updateActivity()` calls `broadcastChange()` directly. Pass that function in, so that tests can supply an empty one.
 - **Randomness and time.** Let tests supply the shuffle and the current time, so results are repeatable.
-- **New files must not be downloadable.** `doPageFile()` serves static files from the project folder. Make sure whatever rule the file leak fix introduces also covers `server/`.
+- **New files must not be downloadable.** `doPageFile()` serves static files from the project folder. [PR 5](https://github.com/PunkUnicorn/VirtualCards/pull/5) blocks files outside that folder, but files inside it can still be fetched, so `server/` needs its own rule.
 - **Node versions disagree.** `package.json` asks for Node 20, but the Azure pipelines and GitHub workflows build with Node 10. Node's built-in test runner needs 18 or later, so line these up before running tests in the build.
 
 ## Known faults to leave for separate changes
