@@ -1,4 +1,4 @@
-// Regression tests for four bugs. No dependencies: run with
+// Regression tests for bugs in server.js. No dependencies: run with
 //   node --test tests/server-bugs.test.js
 const test = require('node:test');
 const assert = require('node:assert');
@@ -40,13 +40,17 @@ function get(port, requestPath) {
 }
 
 // Each test gets its own server, so one that crashes cannot fail the others
-async function startServer(t) {
+async function startServer(t, { env = {}, onOutput } = {}) {
     const port = await freePort();
     const server = spawn(process.execPath, ['server.js'], {
         cwd: APP_FOLDER,
-        env: { ...process.env, PORT: String(port) },
-        stdio: 'ignore'
+        env: { ...process.env, ...env, PORT: String(port) },
+        stdio: ['ignore', onOutput ? 'pipe' : 'ignore', onOutput ? 'pipe' : 'ignore']
     });
+    if (onOutput) {
+        server.stdout.on('data', onOutput);
+        server.stderr.on('data', onOutput);
+    }
     t.after(() => server.kill());
 
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -94,14 +98,107 @@ test('files outside the app folder are not served', async t => {
     }
 });
 
-test('files inside the app folder are still served', async t => {
+test('files the pages use are still served', async t => {
     const port = await startServer(t);
 
-    for (const file of ['README.md', 'cards/CaHUkMainBlack.txt', 'cards/../README.md']) {
+    // Everything the two pages and their stylesheets link to, so a new link that is not public fails here
+    const files = new Set(['index.html', 'VirtualCards.html', 'favicon.ico', 'google6d0acb61f1c327bb.html']);
+    for (const page of ['index.html', 'VirtualCards.html', 'stylesheets/font-awesome.min.css']) {
+        const source = fs.readFileSync(path.join(APP_FOLDER, page), 'utf8');
+        for (const [, attribute, css] of source.matchAll(/(?:\ssrc|<link[^>]*\shref)=["']([^"']+)["']|url\(['"]?([^'")]+)/g)) {
+            const link = attribute || css;
+            if (/^(https?:|data:|\/\/)/.test(link)) continue;
+            files.add(path.posix.join(path.posix.dirname(page), link.replace(/[?#].*/, '')));
+        }
+    }
+    assert.ok(files.size > 20, 'found the links in the pages: ' + [...files]);
+
+    for (const file of files) {
         const reply = await get(port, '/' + file);
         assert.strictEqual(reply.status, 200, file);
         assert.strictEqual(reply.body, fs.readFileSync(path.join(APP_FOLDER, file), 'utf8'), file);
     }
+});
+
+test('files in the app folder that no page uses are not served', async t => {
+    const port = await startServer(t);
+
+    for (const file of ['.git/config', '.gitignore', 'server.js', 'package.json', 'README.md', 'tests/epic.txt',
+        'cards/CaHUkMainBlack.txt', 'sounds/../server.js', 'sounds\\..\\server.js', './server.js', '/server.js']) {
+        const reply = await get(port, '/' + file);
+        assert.strictEqual(reply.status, 404, file);
+        assert.strictEqual(reply.body, '', file);
+    }
+});
+
+test('environment variables are not logged', async t => {
+    let output = '';
+    const port = await startServer(t, { env: { MY_SECRET: 'hunter2' }, onOutput: data => output += data });
+    await get(port, '/Games');
+
+    assert.match(output, /listening on/);
+    assert.ok(!output.includes('hunter2'));
+});
+
+// Creates a game that ann has joined, and returns the query that identifies her in it
+async function annInGame(port) {
+    const query = 'Game=friday&Player=' + signedPlayer('ann');
+    await get(port, '/CreateGame?' + query);
+    await get(port, '/JoinGame?' + query);
+    return query;
+}
+
+test('requests before the first round get a reply and leave the server running', async t => {
+    const port = await startServer(t);
+    const ann = await annInGame(port);
+    const bob = 'Game=friday&Player=' + signedPlayer('bob');
+    await get(port, '/JoinGame?' + bob);
+
+    const expected = {
+        ['/SubmitAnswer?Cards=["x"]&' + ann]: '',
+        ['/UpdateRound?' + ann]: 'error',
+        ['/NextRound?Current=0&' + ann]: 'error',
+        ['/Active?Active=true&' + ann]: 'error',
+        ['/CreateRound?Current=0&' + bob]: 'why are you doing that dave', // only ann can start the game
+        ['/CreateRound?Current=0&Decks=&' + ann]: 'why are you doing that dave', // no decks selected
+        ['/PlayRoundUi?' + ann]: ''
+    };
+    for (const [request, body] of Object.entries(expected)) {
+        assert.deepStrictEqual(await get(port, request), { status: 200, body }, request);
+    }
+    assert.deepStrictEqual(JSON.parse((await get(port, '/Games')).body), { games: ['friday'] });
+});
+
+test('requests without a player get a reply', async t => {
+    const port = await startServer(t);
+    await annInGame(port);
+
+    for (const request of ['/NextRound', '/NextRound?Game=friday&Player=ann_1', '/Auto', '/Auto?Active=true',
+        '/Auto?Active=true&Player=ann_1', '/Auto?Active=false&Player=' + signedPlayer('ann'),
+        '/PlayRoundUi', '/PlayRoundUi?Game=nope&Player=' + signedPlayer('ann')]) {
+        await assert.doesNotReject(get(port, request), request);
+    }
+});
+
+test('nonsense answers, votes and addresses leave the game running', async t => {
+    const port = await startServer(t);
+    const ann = await annInGame(port);
+    const deck = JSON.parse((await get(port, '/GetDeckList')).body)[0].title;
+    const start = await get(port, '/CreateRound?Current=0&Decks=' + encodeURIComponent(deck) + '&' + ann);
+    assert.strictEqual(JSON.parse(start.body).roundCount, 1);
+
+    for (const cards of ['null', '5', '{}', 'nonsense']) {
+        await assert.doesNotReject(get(port, '/SubmitAnswer?Cards=' + cards + '&' + ann), cards);
+        await assert.doesNotReject(get(port, '/Discard?Cards=' + cards + '&' + ann), cards);
+    }
+    assert.strictEqual((await get(port, 'http://[/')).status, 500);
+
+    // A vote for a player who does not exist used to crash the next round. Then ann votes for herself.
+    for (const vote of ['99', '-1', 'null', '"length"', '0']) await get(port, '/SubmitVote?Vote=' + vote + '&' + ann);
+    await get(port, '/NextRound?Current=1&' + ann);
+    const next = await get(port, '/CreateRound?Current=1&' + ann);
+    assert.strictEqual(JSON.parse(next.body).roundCount, 2);
+    assert.strictEqual(JSON.parse((await get(port, '/Players?' + ann)).body).activity[0].score, 1);
 });
 
 test('an invalid /Discard gets a reply', async t => {
