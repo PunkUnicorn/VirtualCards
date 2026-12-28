@@ -578,7 +578,7 @@
             for (var player in gameObj.blame.list) {
                 var isMe = (gameObj.blame.list[player] == playerName);
                 var displayName = (isMe) ? 'You' : gameObj.blame.list[player].split('_')[0];
-                activityStr += '<tr onclick="onBlameClick(event, gameObj, passName, playerName)"><td class="blame-name" id="blame' + player + '">' + displayName + '</td>';
+                activityStr += '<tr onclick="onBlameClick(event, gameObj, passName, playerName)"><td class="blame-name" id="blame' + player + '">' + cardUi.escapeHtml(displayName) + '</td>';
 
                 var activity = gameObj.blame.activity[player];
                 activityStr += '<td>' + gameObj.blame.activity[player].lastActivity + '</td>';
@@ -1034,14 +1034,15 @@
 
         }
 
+        // Returns HTML
         function fillQuestion(gameObj, cardSelection) {
-            var filledInQuestion = gameObj.o.question;
+            var filledInQuestion = cardUi.escapeHtml(gameObj.o.question);
             var hasBlank = filledInQuestion.match(/______/) != null;
 
             for (var answer in cardSelection) {
-                var thisAnswer = '<span class="w3-slim">' + cardSelection[answer] + '</span>';
+                var thisAnswer = '<span class="w3-slim">' + cardUi.escapeHtml(cardSelection[answer]) + '</span>';
                 if (hasBlank) {
-                    filledInQuestion = filledInQuestion.replace(/______/, thisAnswer);
+                    filledInQuestion = filledInQuestion.replace(/______/, function() { return thisAnswer; }); // a function, so that a $ in the answer is left alone
                 } else {
                     filledInQuestion += '<br>'+thisAnswer;
                 }
@@ -1082,7 +1083,7 @@
 
             var cardHtml = '<div class="card card-horizontal '+ effects[effectIndex]+' w3-padding-small w3-tiny" ' +
                     'onclick="cardSelect(event, gameObj, passName, playerName)" '+
-                    'id="card'+ index +'" >' + cardText +  '</div>';
+                    'id="card'+ index +'" >' + cardUi.escapeHtml(cardText) +  '</div>';
 
             effectIndex++;
             if (effectIndex == effects.length)
