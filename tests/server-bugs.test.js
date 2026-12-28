@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -180,4 +181,55 @@ test('a vote is sent for the player whose answer was picked', () => {
         assert.strictEqual(sent.length, 1);
         assert.strictEqual(new URL(sent[0], 'http://localhost').searchParams.get('Vote'), String(playerIndex));
     }
+});
+
+// Opens a player's live updates, as each page does
+function listen(t, port, player) {
+    return new Promise((resolve, reject) => {
+        const req = http.get({ host: '127.0.0.1', port, path: '/Auto?Active=true&Player=' + player, agent: false }, res => {
+            let received = '';
+            res.setEncoding('utf8');
+            res.on('data', text => received += text);
+            res.on('error', () => {}); // closing it part way through counts as an error
+            resolve({ close: () => req.destroy(), received: () => received });
+        });
+        req.on('error', reject);
+        t.after(() => req.destroy());
+    });
+}
+
+async function assertHears(connection, activity, message) {
+    for (let attempt = 0; attempt < 40 && !connection.received().includes(activity); attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.ok(connection.received().includes(activity), message);
+}
+
+test('a page still gets live updates when the page before it closes late', async t => {
+    const port = await startServer(t);
+    const ann = 'Game=friday&Player=' + signedPlayer('ann');
+    await get(port, '/CreateGame?' + ann);
+    await get(port, '/JoinGame?' + ann);
+
+    // Going from the lobby to the game, the game page can connect before the lobby has disconnected
+    const lobby = await listen(t, port, signedPlayer('bob'));
+    const gamePage = await listen(t, port, signedPlayer('bob'));
+    lobby.close();
+    await new Promise(resolve => setTimeout(resolve, 200)); // for the server to notice
+
+    await get(port, '/SubmitVote?Vote=0&' + ann);
+    await assertHears(gamePage, 'Voted', 'the game page was not told about the vote');
+});
+
+test('every tab a player has open gets live updates', async t => {
+    const port = await startServer(t);
+    const ann = 'Game=friday&Player=' + signedPlayer('ann');
+    await get(port, '/CreateGame?' + ann);
+    await get(port, '/JoinGame?' + ann);
+
+    const tabs = [await listen(t, port, signedPlayer('bob')), await listen(t, port, signedPlayer('bob'))];
+
+    await get(port, '/SubmitVote?Vote=0&' + ann);
+    await assertHears(tabs[0], 'Voted', 'the first tab was not told about the vote');
+    await assertHears(tabs[1], 'Voted', 'the second tab was not told about the vote');
 });
