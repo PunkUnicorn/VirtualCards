@@ -1,20 +1,16 @@
 // Live updates: the /Auto connections, and telling everyone on them who did what.
 'use strict';
 
-const hashmap = require('../hashmap-2.0.4/hashmap');
-
 /////////////////////////////////
 //http://www.smartjava.org/content/html5-server-sent-events-angularjs-nodejs-and-expressjs
-var openConnections = new hashmap.HashMap();
 
-function removeResFromConnections(playerName, res) {
-    console.log('AUTO  REMOVE  FROM CONNECTIONS', playerName);
+// Each open connection's reply, and the name of the player it belongs to. A player can have several: going from
+// the lobby to the game, the new page can connect before the old one has disconnected.
+const openConnections = new Map();
 
-    if (openConnections.has(playerName)) {
-        console.log('AUTO  REMOVE  FROM CONNECTIONS have player', playerName);
-        openConnections.remove(playerName);
-    }
-    console.log(openConnections.keys().length);
+function removeConnection(playerName, res) {
+    openConnections.delete(res);
+    console.log('AUTO removed connection for', playerName, '- open connections:', openConnections.size);
 }
 
 // simple route to register the clients
@@ -32,32 +28,24 @@ function addClientConnection(playerName, res, req) {
     });
     res.write('\n');
 
-    if (!openConnections.has(playerName)) {
-        // push this res object to our global variable
-        //console.log('two');
-        openConnections.set(playerName, res);
-        console.log('AUTO adding player ', playerName);
-        //openConnections.push(res);
-    } else {
-        console.log('AUTO have player ', playerName);
+    openConnections.set(res, playerName);
+    console.log('AUTO adding player ', playerName);
 
-    }
-
-    // When the request is closed, e.g. the browser window
-    // is closed. We search through the open connections
-    // array and remove this connection.
-    //console.log('three');
-    req.on("close", function() { removeResFromConnections(playerName, res); });
+    // When the browser window is closed, remove this connection only
+    req.on("close", function() { removeConnection(playerName, res); });
 };
 
+// Stops live updates to every page this player has open
 function takeClientConnection(playerName, res, req) {
-    removeResFromConnections(playerName, res);
+    openConnections.forEach(function(name, openRes) {
+        if (name === playerName) removeConnection(name, openRes);
+    });
 }
 
 var broadcastChangeIndex  = 0;
 function broadcastChange(playerActivity, playerName) {
     // we walk through each connection
-    openConnections.forEach(function(resp,name) {
+    openConnections.forEach(function(name, resp) {
         console.log(name);
         resp.write('id:' + (++broadcastChangeIndex) + '\n');
         var clone = JSON.parse(JSON.stringify(playerActivity));

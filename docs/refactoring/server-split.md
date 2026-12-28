@@ -60,7 +60,6 @@ The split left these as they were, so that nothing changed for players. Each is 
 
 - Running out of cards is not handled. The code has two placeholder comments, `HAVE RUN OUT OF CARDS`. Hands get empty cards, and when no question is left the next round is never created.
 - Live updates go to every connected player in every game, and do not say which game they are about.
-- Live connections are stored by player name alone, so a second tab, or a player with the same name in another game, gets no updates.
 - A vote is accepted before everyone has answered, and an answer can be changed after it is submitted. Only the page discourages this.
 - Card counts come from finding words such as "one" or "two" anywhere in some questions, so "one" inside "everyone" would count.
 - `purgeOldGames()` never removes a game that was created but not joined.
