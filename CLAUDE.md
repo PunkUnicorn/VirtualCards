@@ -26,6 +26,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 | `server/rules.js` | The game rules. No requests or files here, so they can be tested by calling them |
 | `server/routes.js` | One function per route (listed in `handleRequest()`), and which files can be downloaded |
 | `server/decks.js`, `live.js` | Loading decks; live updates to every page |
+| `server/christmas.js` | When the Christmas theming shows. Pages mark it as `{{christmas:text}}`, which the server removes the rest of the year |
 | `index.html` | The lobby: create, join and start a game |
 | `VirtualCards.html` | The game page, served by `/PlayRoundUi`. Most of its logic is in inline scripts |
 | `javascripts/cardApi.js`, `cardUi.js` | Request helpers; card selection effects and `escapeHtml()` |

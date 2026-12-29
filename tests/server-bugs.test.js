@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 
+const { decoratePage } = require('../server/christmas');
 const { APP_FOLDER, get, startServer, signedPlayer } = require('./support/server');
 
 test('/Games lists the games and leaves the server running', async t => {
@@ -55,7 +56,9 @@ test('files the pages use are still served', async t => {
     for (const file of files) {
         const reply = await get(port, '/' + file);
         assert.strictEqual(reply.status, 200, file);
-        assert.strictEqual(reply.body, fs.readFileSync(path.join(APP_FOLDER, file), 'utf8'), file);
+        const source = fs.readFileSync(path.join(APP_FOLDER, file), 'utf8');
+        const expected = file.endsWith('.html') ? decoratePage(source, new Date()) : source;
+        assert.strictEqual(reply.body, expected, file);
     }
 });
 
