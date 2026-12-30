@@ -83,6 +83,8 @@ test('the round as a player sees it', async t => {
     assert.deepStrictEqual(rest, {
         question: 'I like ______.',
         questionBlankCount: 1,
+        questionNumber: 1,
+        rejection: { count: 0, needed: 2, allowed: true, haveRejected: false },
         players: { list: [ANN, BOB], submitted: [], voted: [false, false], readyForNextRound: [false, false] },
         game: 'friday',
         roundCount: 1,
@@ -151,6 +153,22 @@ test('/Discard swaps cards without answering', async t => {
     assert.strictEqual(after.heldCards.length, 10);
     assert.deepStrictEqual(after.heldCards.slice(2), round.heldCards.slice(2));
     assert.ok(!after.heldCards.includes(round.heldCards[0]));
+});
+
+test('/RejectQuestion swaps the question when both players want to', async t => {
+    const { port } = await startGame(t);
+    const reject = (player, question) => get(port, '/RejectQuestion?' + as(player) + '&Question=' + question);
+
+    assert.strictEqual((await asJson(reject(ANN, 1))).questionNumber, 1);
+    const swapped = await asJson(reject(BOB, 1));
+    assert.deepStrictEqual([swapped.questionNumber, swapped.roundCount], [2, 1]);
+
+    // Too late, about nothing, or from nobody in the game
+    assert.deepStrictEqual(await reject(ANN, 1), { status: 200, type: undefined, body: '' });
+    assert.strictEqual((await get(port, '/RejectQuestion?' + as(ANN))).body, '');
+    assert.strictEqual((await reject(CAT, 2)).body, '');
+    assert.strictEqual((await get(port, '/RejectQuestion')).body, '');
+    assert.strictEqual((await get(port, '/SubmitAnswer?Question=1&Cards=["a"]&' + as(ANN))).body, '');
 });
 
 test('/Active stops a player being waited for', async t => {

@@ -1,0 +1,77 @@
+const { test, expect, hold } = require('./support/game');
+
+// Players can swap a black card that most of them don't like.
+
+test.describe('one blank', () => {
+    test.use({ questions: ['Why ______?', 'Who is ______?', 'Where is ______?'] });
+
+    test('the card changes when both players reject it, even if one has answered', async ({ startGame }) => {
+        const { alice, bob } = await startGame();
+        const rejected = await alice.question.textContent();
+        const hand = await alice.hand.allTextContents();
+        await alice.pickCards(1);
+        await expect(alice.answers).toHaveCount(1);
+
+        await bob.rejectButton.click();
+        for (const player of [alice, bob]) await expect(player.rejectButton).toContainText('1 of 2');
+        await expect(bob.rejectButton).toBeDisabled();
+        await expect(bob.question).toHaveText(rejected);
+
+        await alice.rejectButton.click();
+        for (const player of [alice, bob]) {
+            await expect(player.question).toBeVisible();
+            await expect(player.question).not.toHaveText(rejected);
+            await expect(player.round).toHaveText('Round 1');
+            await expect(player.rejectButton).toHaveText(/^\s*Reject card$/);
+        }
+        await expect(alice.hand).toHaveText(hand); // Alice has her card back
+
+        // The new card is playable, and can't be rejected once everyone has answered
+        const [card] = await alice.pickCards(1);
+        await bob.pickCards(1);
+        for (const player of [alice, bob]) {
+            await expect(player.voteButtons).toHaveCount(2);
+            await expect(player.rejectButton).toBeHidden();
+        }
+        await alice.voteFor(card);
+        await bob.voteFor(card);
+        await expect(alice.answerWith(card).locator('.fa-star')).toHaveCount(2);
+    });
+
+    test('an answer sent just as the card is rejected is not used for the next card', async ({ startGame }) => {
+        const { alice, bob } = await startGame();
+        await alice.rejectButton.click();
+        await expect(bob.rejectButton).toContainText('1 of 2');
+
+        const release = await hold(alice, '/SubmitAnswer');
+        await alice.pickCards(1);
+        const rejected = await bob.question.textContent();
+        await bob.rejectButton.click();
+        await expect(bob.question).not.toHaveText(rejected);
+        release();
+
+        await expect(alice.question).toHaveText(await bob.question.textContent());
+        await expect(alice.question).toBeVisible();
+        const [card] = await alice.pickCards(1);
+        await expect(alice.answerWith(card)).toBeVisible();
+    });
+});
+
+test.describe('two blanks', () => {
+    test.use({ questions: ['First ______ then ______.', 'Not only ______ but also ______.'] });
+
+    test('cards picked for a rejected card are unpicked', async ({ startGame }) => {
+        const { alice, bob } = await startGame();
+        const [card] = await alice.pickCards(1);
+        await expect(alice.question).toContainText(card);
+
+        await bob.rejectButton.click();
+        await expect(alice.rejectButton).toContainText('1 of 2');
+        await expect(alice.question).toContainText(card);
+        await alice.rejectButton.click();
+
+        await expect(alice.question).toHaveText(/______.*______/);
+        const cards = await alice.pickCards(2);
+        await expect(alice.answerWith(cards[0])).toHaveText(new RegExp(cards.join('.*')));
+    });
+});

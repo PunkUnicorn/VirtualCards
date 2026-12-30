@@ -33,7 +33,7 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
-| `/SubmitAnswer` | A rejected answer gets an empty reply. |
+| `/SubmitAnswer`, `/RejectQuestion` | If it is refused, the reply is empty. Otherwise the round as that player sees it. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
 | `/Players` | Players and their activity. Empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |
