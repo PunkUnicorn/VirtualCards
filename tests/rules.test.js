@@ -218,9 +218,6 @@ test('clicks meant for a rejected question do not count for the next one', () =>
 
 test('a question cannot be rejected once everyone has answered, or if it is the last', () => {
     const { rules } = startGame({ questions: ['One ______.', 'Two ______.'] });
-    rules.joinGame(cat);
-    assert.strictEqual(rules.rejectQuestion(cat, 1), null, 'cat is waiting for the next round');
-
     answerWithFirstCard(rules, ann);
     answerWithFirstCard(rules, bob);
     assert.strictEqual(rules.rejectQuestion(ann, 1), null);
@@ -228,6 +225,27 @@ test('a question cannot be rejected once everyone has answered, or if it is the 
     const last = startGame({ questions: ['Only ______.'] }).rules;
     assert.strictEqual(last.getRound(ann).rejection.allowed, false);
     assert.strictEqual(last.rejectQuestion(ann, 1), null);
+});
+
+test('someone who joins during a round can reject its question, and plays the new one', () => {
+    const { rules } = startGame({ questions: ['One ______.', 'Two ______.', 'Three ______.'] });
+    rules.rejectQuestion(ann, 1);
+    answerWithFirstCard(rules, bob);
+    rules.joinGame(cat);
+    rules.readyForNextRound(cat, 1);
+    assert.deepStrictEqual(rules.getRound(cat).rejection, { count: 1, needed: 2, allowed: true, haveRejected: false });
+
+    const round = rules.rejectQuestion(cat, 1);
+    assert.deepStrictEqual([round.question, round.roundCount, round.isActive], ['Two ______.', 1, true]);
+    assert.deepStrictEqual(round.players.list, ['ann', 'bob', 'cat']);
+    assert.deepStrictEqual(round.players.readyForNextRound, [false, false, false]);
+    assert.deepStrictEqual(rules.getPlayers('friday').activity.map(player => player.lastActivity),
+        ['New card', 'New card', 'New card']);
+
+    // Everyone, including Cat, is now waited for
+    answerWithFirstCard(rules, ann);
+    assert.strictEqual(answerWithFirstCard(rules, bob).canVoteYet, false);
+    assert.strictEqual(answerWithFirstCard(rules, cat).canVoteYet, true);
 });
 
 test('a player who goes away no longer counts against a rejection', () => {

@@ -89,6 +89,7 @@
                             case 'Back':
                             case 'Away':
                             case 'Rejected':
+                            case 'Paws': // someone joined, so it may take more players to reject the card
                                 triggerRefresh = true;
                                 break;                                
                         }
@@ -872,7 +873,7 @@
         // The button stays after an answer, so that those who answered first can still agree to a new card
         function drawReject(gameObj) {
             var rejection = gameObj.o.rejection;
-            var tally = rejection.count > 0 ? ' (' + rejection.count + ' of ' + rejection.needed + ')' : '';
+            var tally = rejection.count > 0 ? ' (' + (rejection.needed - rejection.count) + ' more needed)' : '';
             $('#txtReject').text((rejection.haveRejected ? 'Rejected' : 'Reject card') + tally);
             $('#btnReject').prop('disabled', rejection.haveRejected).toggle(rejection.allowed);
         }

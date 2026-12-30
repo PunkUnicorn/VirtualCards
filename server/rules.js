@@ -294,9 +294,10 @@ function hasEveryoneAnswered(gameObj) {
     return answers.length >= players.list.filter(player => isPlayerActive(gameObj, player)).length;
 }
 
-// The active players who want a different question, and how many it takes: more than half of those playing
+// The active players who want a different question, and how many it takes: more than half of them. This includes
+// anyone who joined during the round, because they are let into it if the question is replaced
 function countRejections(gameObj) {
-    var active = gameObj.round.players.list.filter(player => isPlayerActive(gameObj, player));
+    var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
     return {
         count: active.filter(player => gameObj.rejectedBy.has(player)).length,
         needed: Math.floor(active.length / 2) + 1
@@ -305,7 +306,7 @@ function countRejections(gameObj) {
 
 // A question can be rejected until everyone has answered it, as long as there is another to take its place
 function canRejectQuestion(gameObj, playerName) {
-    return gameObj.round.players.list.includes(playerName)
+    return gameObj.list.includes(playerName)
         && isPlayerActive(gameObj, playerName)
         && !hasEveryoneAnswered(gameObj)
         && gameObj.votes.count() == 0
@@ -466,7 +467,18 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         if (rejections.count < rejections.needed) return;
 
         returnPlayedCards(gameObj);
+        // Nobody has answered the new question, so anyone waiting for the next round can join in now
+        gameObj.round.players.list = gameObj.list.slice();
+        gameObj.readyForNextRound.clear(); // the page lets them click Next Round while they wait
         drawQuestion(games, gameInfo);
+
+        // What players did to the old question would look as if it were about this one
+        for (const player of gameObj.list) {
+            if (!isPlayerActive(gameObj, player)) continue;
+            var activity = gameObj.playerActivity.get(player);
+            activity.lastActivity = 'New card';
+            activity.lastActivityOn = now();
+        }
     }
 
     function createDeck(games, gameInfo, decks) {
@@ -799,8 +811,8 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         if (!canRejectQuestion(gameObj, pram.playerName)) return null;
 
         gameObj.rejectedBy.add(pram.playerName);
-        replaceRejectedQuestion(games, gameInfo);
         updateActivity(gameObj, pram.playerName, 'Rejected');
+        replaceRejectedQuestion(games, gameInfo);
         return cloneRound(games, gameInfo, pram);
     }
 
@@ -851,9 +863,9 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameObj = games[gameInfo.index];
 
         if (!setPlayerActive(gameObj, pram.playerName, active)) return null;
-        // With one fewer to count, those who have rejected the question may now be more than half
-        if (gameObj.round.players.list.some(player => canRejectQuestion(gameObj, player))) replaceRejectedQuestion(games, gameInfo);
         updateActivity(gameObj, pram.playerName, active ? 'Back' : 'Away');
+        // With one fewer to count, those who have rejected the question may now be more than half
+        if (gameObj.list.some(player => canRejectQuestion(gameObj, player))) replaceRejectedQuestion(games, gameInfo);
         return cloneRound(games, gameInfo, pram);
     }
 

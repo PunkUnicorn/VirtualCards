@@ -3,7 +3,7 @@ const { test, expect, hold } = require('./support/game');
 // Players can swap a black card that most of them don't like.
 
 test.describe('one blank', () => {
-    test.use({ questions: ['Why ______?', 'Who is ______?', 'Where is ______?'] });
+    test.use({ questions: ['Why ______?', 'Who is ______?', 'Where is ______?', 'When is ______?'] });
 
     test('the card changes when both players reject it, even if one has answered', async ({ startGame }) => {
         const { alice, bob } = await startGame();
@@ -13,7 +13,7 @@ test.describe('one blank', () => {
         await expect(alice.answers).toHaveCount(1);
 
         await bob.rejectButton.click();
-        for (const player of [alice, bob]) await expect(player.rejectButton).toContainText('1 of 2');
+        for (const player of [alice, bob]) await expect(player.rejectButton).toContainText('1 more needed');
         await expect(bob.rejectButton).toBeDisabled();
         await expect(bob.question).toHaveText(rejected);
 
@@ -38,10 +38,58 @@ test.describe('one blank', () => {
         await expect(alice.answerWith(card).locator('.fa-star')).toHaveCount(2);
     });
 
+    test('someone joining during the round can reject the card, and plays the new one', async ({ startGame, newPlayer }) => {
+        const { alice, bob } = await startGame();
+        const rejected = await alice.question.textContent();
+        await alice.rejectButton.click();
+        await bob.pickCards(1);
+
+        const cat = await newPlayer('Cat');
+        await cat.joinGame(await alice.page.locator('#txtGameLink').inputValue());
+        await expect(cat.waitingMessage).toBeVisible();
+        await expect(cat.rejectButton).toContainText('1 more needed');
+        await cat.rejectButton.click();
+
+        const players = [alice, bob, cat];
+        for (const player of players) {
+            await expect(player.question).not.toHaveText(rejected);
+            await expect(player.question).toBeVisible();
+            await expect(player.rejectButton).toHaveText(/^\s*Reject card$/);
+            for (const name of ['Alice', 'Bob', 'Cat']) await expect(player.scoreboardRow(name)).toContainText('New card');
+        }
+        await expect(cat.waitingMessage).toBeHidden();
+        await expect(cat.nextRoundButton).toBeHidden();
+
+        // Cat plays the rest of the round like everyone else
+        const [card] = await cat.pickCards(1);
+        await alice.pickCards(1);
+        await expect(alice.voteButtons).toHaveCount(0);
+        await bob.pickCards(1);
+        for (const player of players) await expect(player.voteButtons).toHaveCount(3);
+        for (const player of players) await player.voteFor(card);
+        await expect(cat.answerWith(card).locator('.fa-star')).toHaveCount(3);
+        for (const player of players) await player.nextRoundButton.click();
+        for (const player of players) await expect(player.round).toHaveText('Round 2');
+    });
+
+    test('the count goes up when enough people join', async ({ startGame, newPlayer }) => {
+        const { alice } = await startGame();
+        await alice.rejectButton.click();
+        await expect(alice.rejectButton).toContainText('1 more needed');
+
+        const link = await alice.page.locator('#txtGameLink').inputValue();
+        for (const name of ['Cat', 'Dan']) {
+            const player = await newPlayer(name);
+            await player.joinGame(link);
+            await expect(alice.scoreboardRow(name)).toBeVisible();
+        }
+        await expect(alice.rejectButton).toContainText('2 more needed');
+    });
+
     test('an answer sent just as the card is rejected is not used for the next card', async ({ startGame }) => {
         const { alice, bob } = await startGame();
         await alice.rejectButton.click();
-        await expect(bob.rejectButton).toContainText('1 of 2');
+        await expect(bob.rejectButton).toContainText('1 more needed');
 
         const release = await hold(alice, '/SubmitAnswer');
         await alice.pickCards(1);
@@ -66,7 +114,7 @@ test.describe('two blanks', () => {
         await expect(alice.question).toContainText(card);
 
         await bob.rejectButton.click();
-        await expect(alice.rejectButton).toContainText('1 of 2');
+        await expect(alice.rejectButton).toContainText('1 more needed');
         await expect(alice.question).toContainText(card);
         await alice.rejectButton.click();
 
