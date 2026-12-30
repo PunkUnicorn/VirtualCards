@@ -178,12 +178,6 @@
                         </div>
                     </div>
 
-                    <div data-bind='visible:isCreator() && !isStarted()' id='divGameOptions' class='card-area w3-col w3-card-16 card-area m6 w3-animate-top w3-padding'>
-                        <p class='w3-large'>Choose what players can do</p>
-                        <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowReject'> Vote to reject question cards</label></p>
-                        <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowDiscardVote'> Vote to discard answer cards</label></p>
-                    </div>
-
                     <div data-bind='visible:isCreator() && !isStarted()' id='divCustomCards' class='card-area w3-col w3-card-16 card-area m6 w3-animate-top w3-padding'>
                         <p class='w3-large'>Add your own cards, if you like</p>
                         <p class='w3-small'>One card per line. They are only for this game, and come up early on.</p>
@@ -240,6 +234,11 @@
                                 </table>
                             </div>
                             <br/>
+                            <div data-bind='visible:isCreator() && !isStarted()' id='divGameOptions' class='w3-small'>
+                                <p>Choose what players can do</p>
+                                <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowReject'> Vote to reject question cards</label></p>
+                                <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowDiscardVote'> Vote to discard answer cards</label></p>
+                            </div>
                             <div data-bind='visible:isJoined' class='w3-padding-xlarge'>
                                 <label for='txtGameLink'>Game link to invite players</label>
                                 <input class='w3-tiny w3-center w3-padding-tiny w3-input w3-light-grey' onclick='this.setSelectionRange(0, this.value.length)' id='txtGameLink' readonly></input>
