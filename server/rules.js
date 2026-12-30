@@ -76,6 +76,37 @@ function shuffleArray(array) { //http://stackoverflow.com/questions/2450954/how-
     return array;
 }
 
+// A game creator's own cards, tidied up. `cards` is { questions, answers }, each a list of text.
+// Returns { questions, answers }, or { problem } saying what the creator has to change.
+const MAX_CUSTOM_CARDS = 200; // of each colour
+const MAX_CUSTOM_CARD_LENGTH = 200;
+const MAX_BLANKS = 10; // a player only holds ten cards, so a question with more could never be answered
+function tidyCustomCards(cards) {
+    const tidy = lines => {
+        const texts = (Array.isArray(lines) ? lines : [])
+            .filter(line => typeof line === 'string')
+            .map(line => line.replace(/\s+/g, ' ').trim())
+            .filter(line => line.length > 0);
+        return [...new Set(texts)];
+    };
+    const answers = tidy(cards && cards.answers);
+    // Any run of underscores is a blank, however long it is and whatever is next to it
+    const questions = tidy(cards && cards.questions).map(question => question.replace(/_+/g, '______'));
+
+    if (questions.length > MAX_CUSTOM_CARDS || answers.length > MAX_CUSTOM_CARDS) {
+        return { problem: `You can add up to ${MAX_CUSTOM_CARDS} questions and ${MAX_CUSTOM_CARDS} answers.` };
+    }
+    const tooLong = [...questions, ...answers].find(text => text.length > MAX_CUSTOM_CARD_LENGTH);
+    if (tooLong) {
+        return { problem: `Cards can be up to ${MAX_CUSTOM_CARD_LENGTH} characters. This one is too long: ${tooLong.slice(0, 40)}...` };
+    }
+    const tooManyBlanks = questions.find(question => countBlanks(question) > MAX_BLANKS);
+    if (tooManyBlanks) {
+        return { problem: `Questions can have up to ${MAX_BLANKS} blanks. This one has more: ${tooManyBlanks.slice(0, 40)}...` };
+    }
+    return { questions, answers };
+}
+
 function deckIsSelected(cardsObj, selectedDecks, cardIndex) {
     const colours = [" (white)", " (black)"];
     for (const colourIndex in colours) {
@@ -181,10 +212,10 @@ function hasCardsBeenDelt(games, gameInfo, pram) {
     return retval;
 };
 
+const TENCARDS = 10;
 function dealPlayerCards(games, gameInfo, heldCards, player) {
     var cardArray = [];
     heldCards.set(player, cardArray); // before dealing, so that a reused pile leaves out what has been dealt so far
-    const TENCARDS = 10;
     for (var i = 0; i < TENCARDS; i++) {
         var cardToAdd = getWhiteCard(games, gameInfo);
         if (typeof cardToAdd == 'undefined') {
@@ -352,13 +383,29 @@ function purgeOldGames(games, now) {
 function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = Date.now }) {
     const games = []; // null where an old game was purged, so that other positions do not move
 
+    // A game's own cards are numbered from where the shared decks end, and are never added to the shared decks
+    function getCardText(gameObj, colour, cardIndex) {
+        const deck = allCards[colour].deck;
+        return cardIndex < deck.length ? deck[cardIndex] : gameObj.customCards[colour][cardIndex - deck.length];
+    }
+
+    // Shuffles the custom cards into the top of the pile, making up about a quarter of it until they run out.
+    // Spread through the whole pile, most would never be seen. `atLeast` is the fewest cards to spread them through.
+    function shuffleInCustomCards(gameObj, colour, pile, atLeast) {
+        const custom = gameObj.customCards[colour].map((text, i) => String(allCards[colour].deck.length + i));
+        if (custom.length == 0) return pile;
+
+        const others = Math.max(custom.length * 3, atLeast - custom.length);
+        return shuffle([...custom, ...pile.slice(0, others)]).concat(pile.slice(others));
+    }
+
     function replaceCards(games, gameInfo, pram, cards) {
         var heldCards = games[gameInfo.index].heldCards;
         var heldCardsIndexes = heldCards.get(pram.playerName);
 
         var removeIndexes = [];
         for (var cardIndex in heldCardsIndexes) {
-            var cardDesc = allCards[WHITE].deck[heldCardsIndexes[cardIndex]];
+            var cardDesc = getCardText(games[gameInfo.index], WHITE, heldCardsIndexes[cardIndex]);
             var removeIndex = cards.indexOf(cardDesc);
             if (removeIndex > -1) removeIndexes.push( heldCardsIndexes[cardIndex] );
         }
@@ -389,15 +436,6 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         if (!games[gameInfo.index].selectedDecks || games[gameInfo.index].selectedDecks.length == 0)
             games[gameInfo.index].selectedDecks = decks.split(',').map(m => m.trim());
 
-
-
-
-
-        /* HERE IS THE TIME TO ADD CUSTOM DECKS INTO THE allCards ARRAY */
-
-
-
-
         const selectedDecksArray = games[gameInfo.index].selectedDecks;
         games[gameInfo.index].blackCards = [];
         games[gameInfo.index].blackCardIndex = 0;
@@ -415,6 +453,11 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
         games[gameInfo.index].blackCards = shuffle(games[gameInfo.index].blackCards);
         games[gameInfo.index].whiteCards = shuffle(games[gameInfo.index].whiteCards);
+
+        // Everyone's first hand is dealt from the top, so spread custom answers through all of the hands
+        const gameObj = games[gameInfo.index];
+        gameObj.blackCards = shuffleInCustomCards(gameObj, BLACK, gameObj.blackCards, 0);
+        gameObj.whiteCards = shuffleInCustomCards(gameObj, WHITE, gameObj.whiteCards, gameObj.list.length * TENCARDS);
     };
 
     function cloneRound(games, gameInfo, pram) {
@@ -428,7 +471,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
         var encodedCards = [];
         for (var cardIndex in cards) {
-            encodedCards.push(allCards[WHITE].deck[cards[cardIndex]] );
+            encodedCards.push(getCardText(games[gameInfo.index], WHITE, cards[cardIndex]));
         }
         cloneOfRound.heldCards = encodedCards;
 
@@ -601,12 +644,26 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.createdOn = now();
         gameObj.roundCount = 0;
         gameObj.heldCards = null;
+        gameObj.customCards = { [WHITE]: [], [BLACK]: [] };
         gameObj.votes = new hashmap.HashMap();
         gameObj.readyForNextRound = new hashmap.HashMap();
         gameObj.playerActivity = new hashmap.HashMap();
         gameObj.discardVotes = new Set(); // names of the players who want a discard round
         games.push(gameObj);
         return gameObj;
+    }
+
+    // Sets the creator's own cards for this game, replacing any set before. Returns the tidied cards, or
+    // { problem }, or null if this player can't set them or the game has started
+    function setCustomCards(pram, cards) {
+        var gameInfo = getGameIndex(games, pram);
+        if (!gameInfo.gameExists) return null;
+        var gameObj = games[gameInfo.index];
+        if (pram.playerName !== gameObj.creator || gameObj.roundCount > 0) return null;
+
+        const tidied = tidyCustomCards(cards);
+        if (!tidied.problem) gameObj.customCards = { [WHITE]: tidied.answers, [BLACK]: tidied.questions };
+        return tidied;
     }
 
     // Every player's page asks for each new round. `current` is the round they are on, so only the first to ask
@@ -661,7 +718,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
             roundObj.finishedDiscarding = []; // names of the players who have
             gameObj.discardVotes.clear();
         } else {
-            roundObj.question = makeUnderscoresTheSame(allCards[BLACK].deck[useIndex]);
+            roundObj.question = makeUnderscoresTheSame(getCardText(gameObj, BLACK, useIndex));
             roundObj.questionBlankCount = countBlanks(roundObj.question);
         }
         roundObj.players = { list:[], submitted:[], voted :[], readyForNextRound: [] };
@@ -828,7 +885,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
     }
 
     return {
-        joinGame, createGame, createRound, getRound, submitAnswer, discard, voteToDiscard, submitVote, readyForNextRound,
+        joinGame, createGame, setCustomCards, createRound, getRound, submitAnswer, discard, voteToDiscard, submitVote, readyForNextRound,
         setActive, isInGame, hasStarted, findGame, getPlayers, getGameNames,
         purgeOldGames: () => purgeOldGames(games, now())
     };

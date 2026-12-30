@@ -10,10 +10,11 @@ cardApi = {
     },
 
     // Sends one request and resolves to the text of the reply. Rejects if it fails.
-    get: async function(path) {
+    // `options` is passed to fetch(), for example to send a body.
+    get: async function(path, options) {
         $('.wait-for-load').show();
         try {
-            const response = await fetch(this.getRoot(window.document.URL) + path);
+            const response = await fetch(this.getRoot(window.document.URL) + path, options);
             if (response.status != 200 && response.status != 400) throw new Error('unsuccessful request: ' + path);
             return await response.text();
         } finally {

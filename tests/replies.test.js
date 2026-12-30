@@ -243,3 +243,23 @@ test('/Auto stays open and says who did what', async t => {
     const { lastActivityOn, ...data } = JSON.parse(received.match(/data:(.*)\n\n/)[1]);
     assert.deepStrictEqual(data, { score: 0, isActive: true, lastActivity: 'Voted', player: BOB });
 });
+
+test('/CustomCards replies, including to bad input', async t => {
+    const port = await startServerAsking(t, 'I like ______.');
+    await get(port, '/CreateGame?' + as(ANN));
+    await get(port, '/JoinGame?' + as(ANN));
+    const send = (player, body) => get(port, '/CustomCards?' + as(player), 'POST', body);
+    const cards = JSON.stringify({ questions: ['Dave?'], answers: ['café ☕', 'crisps'] });
+
+    assert.strictEqual((await send(ANN, cards)).body, '{"questions":1,"answers":2}');
+    assert.match(JSON.parse((await send(ANN, JSON.stringify({ answers: ['x'.repeat(201)] }))).body).problem, /too long/);
+    assert.match(JSON.parse((await send(ANN, 'x'.repeat(600 * 1024))).body).problem, /too many/);
+    for (const [player, body] of [[ANN, ''], [ANN, '{'], [BOB, cards], ['ann_1', cards]]) {
+        assert.deepStrictEqual(await send(player, body), { status: 200, type: undefined, body: '' });
+    }
+
+    // The refused ones left the first cards alone
+    const round = await asJson(get(port, '/CreateRound?Current=0&Decks=CaHUkMain&' + as(ANN)));
+    assert.ok(round.heldCards.includes('café ☕') && round.heldCards.includes('crisps'), String(round.heldCards));
+    assert.strictEqual((await send(ANN, cards)).body, '');
+});
