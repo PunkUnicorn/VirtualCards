@@ -33,9 +33,9 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
-| `/SubmitAnswer` | A rejected answer gets an empty reply. |
+| `/SubmitAnswer`, `/Discard`, `/VoteToDiscard` | If it is refused, the reply is empty. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
-| `/Players` | Players and their activity. Empty if the game is unknown. |
+| `/Players`, `/VoteToDiscard` | Players, their activity and who wants a discard round. `/Players` is empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |
 | `/Auto` | A stream that stays open. Every other route must finish its reply. |
 | `/PlayRoundUi` | Sends `VirtualCards.html`. |
@@ -58,7 +58,7 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 
 The split left these as they were, so that nothing changed for players. Each is a separate change.
 
-- Running out of cards is not handled. The code has two placeholder comments, `HAVE RUN OUT OF CARDS`. Hands get empty cards, and when no question is left the next round is never created.
+- Running out of questions is not handled: the next round is never created. Answers are reused when they run out, but hands still get empty cards if the chosen decks have fewer answers than the players need to hold.
 - Live updates go to every connected player in every game, and do not say which game they are about.
 - A vote is accepted before everyone has answered, and an answer can be changed after it is submitted. Only the page discourages this.
 - Card counts come from finding words such as "one" or "two" anywhere in some questions, so "one" inside "everyone" would count.

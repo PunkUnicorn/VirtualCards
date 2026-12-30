@@ -123,6 +123,8 @@ class Player {
         this.answers = page.locator('#txtAnswers li');
         this.voteButtons = page.locator('#txtAnswers').getByRole('button', { name: 'press to select' });
         this.nextRoundButton = page.locator('#btnNextRound');
+        this.discardVoteButton = page.locator('#btnDiscardVote');
+        this.finishDiscardButton = page.locator('#divQuestionArea .finish-discard-btn');
         this.status = page.locator('#txtNextRoundBlame');
     }
 

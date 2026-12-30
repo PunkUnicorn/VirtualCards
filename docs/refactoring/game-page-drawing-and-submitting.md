@@ -69,7 +69,7 @@ Refreshes come from page load, the Refresh buttons, the player's own actions, an
 
 ## Decision: how should discarding work?
 
-**Decided: B, leave it as it is.**
+**Decided: B, leave it as it is.** Later replaced by a discard round that players vote for, described in `CLAUDE.md`. The Reset and Discard buttons have gone, and `onClickResetSelection()` is now `clearCardSelection()`.
 
 On a one-blank question, picking a card submits it at once, so the player has no chance to discard. Across all decks that is 480 of 589 questions. Discarding only works on a question needing two or more cards before the last one is picked, or on an "any number" question.
 

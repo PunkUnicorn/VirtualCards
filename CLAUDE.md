@@ -40,9 +40,10 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 ## How a round works
 
 1. The creator's first `/CreateRound` builds the decks and deals ten cards each. Later rounds can be created by any player's page.
-2. Picking the last card a question needs sends `/SubmitAnswer` straight away. "Any number" questions (`questionBlankCount` of -1) are the exception, and need the Submit button.
+2. Picking the last card a question needs sends `/SubmitAnswer` straight away. "Any number" questions (`questionBlankCount` of -1) are the exception, and need the Submit button. Clicking a picked card again puts it back.
 3. Clicking an answer sends `/SubmitVote`.
 4. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
+5. Players can vote for a discard round from the player list (`/VoteToDiscard`). If half of the active players have, the next round is one: `isDiscardRound` is true and no black card is used. Each player sends `/Discard` with any number of cards, or none. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished.
 
 `/Auto` is a server-sent event stream that says who did what. Pages respond by fetching `/UpdateRound` or `/Players`.
 
@@ -55,7 +56,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 - **Keep `server/rules.js` free of requests, replies and files.** Routes read the request and write the reply; rules decide what happens.
 - **Don't log environment variables or other secrets.**
 - **Keep the "unofficial fan game" notices and page titles, and `google6d0acb61f1c327bb.html`**, which proves to Google who owns the site.
-- **Discarding stays as it is.** On a one-blank question, picking a card submits it, so there is no chance to discard. Matthew chose this.
+- **Cards are only discarded in a discard round.** Matthew chose this over a button in normal rounds.
 
 ## Easy to get wrong
 

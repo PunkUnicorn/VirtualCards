@@ -103,7 +103,16 @@ function deckIsSelected(cardsObj, selectedDecks, cardIndex) {
  */
 
 function getWhiteCard(games, gameInfo) {
+    var gameObj = games[gameInfo.index];
+    if (gameObj.whiteCardIndex >= gameObj.whiteCards.length) reuseWhiteCards(gameObj);
     return games[gameInfo.index].whiteCards[ games[gameInfo.index].whiteCardIndex++ ];
+}
+
+// The pile has run out, so shuffle everything that nobody is holding into a new one
+function reuseWhiteCards(gameObj) {
+    var held = new Set(gameObj.heldCards.values().flat());
+    var unused = [...new Set(gameObj.whiteCards)].filter(card => !held.has(card));
+    gameObj.whiteCards = gameObj.whiteCards.concat(shuffleArray(unused));
 }
 
 /*
@@ -174,6 +183,7 @@ function hasCardsBeenDelt(games, gameInfo, pram) {
 
 function dealPlayerCards(games, gameInfo, heldCards, player) {
     var cardArray = [];
+    heldCards.set(player, cardArray); // before dealing, so that a reused pile leaves out what has been dealt so far
     const TENCARDS = 10;
     for (var i = 0; i < TENCARDS; i++) {
         var cardToAdd = getWhiteCard(games, gameInfo);
@@ -186,8 +196,6 @@ function dealPlayerCards(games, gameInfo, heldCards, player) {
         }
         cardArray.push(cardToAdd);
     }
-
-    heldCards.set(player, cardArray);
 };
 
 function canDoNextRoundCheck(gameObj, roundCount) {
@@ -254,6 +262,21 @@ function setPlayerActive(gameObj, playerName, active) {
         return true;
     }
     return false;
+}
+
+// Who wants a discard round, and how many it takes: half of the active players
+function countDiscardVotes(gameObj) {
+    var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
+    return {
+        players: active.filter(player => gameObj.discardVotes.has(player)),
+        needed: Math.max(1, Math.ceil(active.length / 2))
+    };
+}
+
+// Not when the questions have run out, because the game could not carry on afterwards
+function isDiscardRoundNext(gameObj) {
+    var votes = countDiscardVotes(gameObj);
+    return votes.players.length >= votes.needed && gameObj.blackCardIndex < gameObj.blackCards.length;
 }
 
 function updateScore(gameObj) {
@@ -418,6 +441,8 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
             cloneOfRound.haveSubmitted = (cloneOfRound.players.submitted[playerIndex].length > 0);
         } catch (err) { cloneOfRound.haveSubmitted = false; }
 
+        if (cloneOfRound.isDiscardRound) cloneOfRound.haveSubmitted = cloneOfRound.finishedDiscarding.includes(pram.playerName);
+
         cloneOfRound.canVoteYet = false;
         try {
             const countOfSubmittedArray = cloneOfRound.players.submitted.filter(name => name!=null&&name.length > 0);
@@ -492,7 +517,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         }
         cloneOfRound.haveScores = false;
 
-        if (check.allVoted) {
+        if (check.allVoted && !cloneOfRound.isDiscardRound) {
             cloneOfRound.scores = playerScores;
             cloneOfRound.haveScores = true;
         } else {
@@ -579,6 +604,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.votes = new hashmap.HashMap();
         gameObj.readyForNextRound = new hashmap.HashMap();
         gameObj.playerActivity = new hashmap.HashMap();
+        gameObj.discardVotes = new Set(); // names of the players who want a discard round
         games.push(gameObj);
         return gameObj;
     }
@@ -617,7 +643,8 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         console.log('allocating round info');
 
         var gameObj = games[gameInfo.index];
-        var useIndex = getBlackCard(games, gameInfo);
+        var isDiscardRound = !initGame && isDiscardRoundNext(gameObj);
+        var useIndex = isDiscardRound ? null : getBlackCard(games, gameInfo);
         if (typeof useIndex == 'undefined') {
             // HAVE RUN OUT OF CARDS!!!!! (or no decks were selected)
             return false;
@@ -627,8 +654,16 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         if (!initGame) updateScore(gameObj);
 
         var roundObj = {};
-        roundObj.question = makeUnderscoresTheSame(allCards[BLACK].deck[useIndex]);
-        roundObj.questionBlankCount = countBlanks(roundObj.question);
+        roundObj.isDiscardRound = isDiscardRound;
+        if (isDiscardRound) {
+            roundObj.question = 'Discard these cards:';
+            roundObj.questionBlankCount = -1;
+            roundObj.finishedDiscarding = []; // names of the players who have
+            gameObj.discardVotes.clear();
+        } else {
+            roundObj.question = makeUnderscoresTheSame(allCards[BLACK].deck[useIndex]);
+            roundObj.questionBlankCount = countBlanks(roundObj.question);
+        }
         roundObj.players = { list:[], submitted:[], voted :[], readyForNextRound: [] };
         // A copy, so that nobody waits for someone who joins during the round
         roundObj.players.list = JSON.parse( JSON.stringify(gameObj.list) );
@@ -660,6 +695,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameInfo = findRound(pram);
         if (!gameInfo) return null;
         var gameObj = games[gameInfo.index];
+        if (gameObj.round.isDiscardRound) return null;
 
         var blankCount = gameObj.round.questionBlankCount;
         var rightCardsSubmitted = (cardsSubmitted.length == blankCount);
@@ -678,12 +714,45 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         return cloneRound(games, gameInfo, pram);
     }
 
+    // Finishes this player's discard round. `cards` can be empty, to keep every card
     function discard(pram, cards) {
-        var gameInfo = getGameIndex(games, pram);
-        if (!gameInfo.gameExists || !gameInfo.playerInGame || !games[gameInfo.index].heldCards) return null;
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+        var round = gameObj.round;
+        if (!round.isDiscardRound || !round.players.list.includes(pram.playerName)) return null;
+        if (round.finishedDiscarding.includes(pram.playerName)) return null;
 
         replaceCards(games, gameInfo, pram, cards);
+        round.finishedDiscarding.push(pram.playerName);
+        endDiscardRound(games, gameInfo);
+        updateActivity(gameObj, pram.playerName, 'Discarded');
         return cloneRound(games, gameInfo, pram);
+    }
+
+    // A discard round has no votes and no Next Round button. The next round starts once everyone active has finished
+    function endDiscardRound(games, gameInfo) {
+        var gameObj = games[gameInfo.index];
+        if (!gameObj.round.isDiscardRound) return;
+
+        var active = gameObj.round.players.list.filter(player => isPlayerActive(gameObj, player));
+        if (active.length == 0) return; // carries on when somebody comes back
+        if (active.every(player => gameObj.round.finishedDiscarding.includes(player))) startRound(games, gameInfo, false);
+    }
+
+    // Asks for the next round to be a discard round, or takes that back. Returns the same as getPlayers()
+    function voteToDiscard(pram, wanted) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+        if (gameObj.round.isDiscardRound || !isPlayerActive(gameObj, pram.playerName)) return null;
+
+        if (wanted) gameObj.discardVotes.add(pram.playerName);
+        else gameObj.discardVotes.delete(pram.playerName);
+
+        // Not kept as the player's last activity, which others use to see who they are waiting for
+        broadcastChange({ ...gameObj.playerActivity.get(pram.playerName), lastActivity: 'DiscardVote' }, pram.playerName);
+        return getPlayers(pram.game);
     }
 
     // `vote` is the position in the game's list of the player being voted for. Returns whether it counted
@@ -691,6 +760,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameInfo = getGameIndex(games, pram);
         if (!gameInfo.gameExists || !gameInfo.playerInGame) return false;
         var gameObj = games[gameInfo.index];
+        if (gameObj.round && gameObj.round.isDiscardRound) return false;
         if (!Number.isInteger(vote) || !(vote in gameObj.list)) return false;
 
         gameObj.votes.set(pram.playerName.toString(), vote);
@@ -725,6 +795,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameObj = games[gameInfo.index];
 
         if (!setPlayerActive(gameObj, pram.playerName, active)) return null;
+        endDiscardRound(games, gameInfo); // they may have been the last one to finish
         updateActivity(gameObj, pram.playerName, active ? 'Back' : 'Away');
         return cloneRound(games, gameInfo, pram);
     }
@@ -743,6 +814,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         return {
             activity: list.map(player => gameObj.playerActivity.get(player)),
             list: list,
+            discardVotes: countDiscardVotes(gameObj),
             game: name,
             roundCount: gameObj.roundCount
         };
@@ -756,7 +828,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
     }
 
     return {
-        joinGame, createGame, createRound, getRound, submitAnswer, discard, submitVote, readyForNextRound,
+        joinGame, createGame, createRound, getRound, submitAnswer, discard, voteToDiscard, submitVote, readyForNextRound,
         setActive, isInGame, hasStarted, findGame, getPlayers, getGameNames,
         purgeOldGames: () => purgeOldGames(games, now())
     };
