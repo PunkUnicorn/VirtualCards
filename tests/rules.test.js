@@ -181,6 +181,36 @@ test('everyone is told what each player does', () => {
         ['ann Joined', 'bob Joined', 'ann Answered', 'bob Voted', 'bob Away', 'cat Paws']);
 });
 
+test('a name in use cannot be given to another game', () => {
+    const clock = { time: 1000 };
+    const { rules } = startGame({ clock });
+    assert.strictEqual(rules.createGame(ann), null, 'not even by its creator, once it has started');
+    assert.strictEqual(rules.createGame(bob), null);
+    assert.deepStrictEqual(rules.getGameNames(), ['friday']);
+    assert.strictEqual(rules.getRound(ann).roundCount, 1, 'the game in progress carries on');
+
+    clock.time += threeHOURS + 1;
+    rules.purgeOldGames();
+    assert.ok(rules.createGame(bob), 'the name is free once the old game is removed');
+});
+
+test('a creator can go back to a game they have not started', () => {
+    const { rules } = rulesWith();
+    const game = rules.createGame(ann);
+    assert.strictEqual(rules.createGame(ann), game);
+    assert.strictEqual(rules.createGame(bob), null);
+    assert.deepStrictEqual(rules.getGameNames(), ['friday']);
+});
+
+test('a game nobody joined is removed too, so it does not keep its name', () => {
+    const clock = { time: 1000 };
+    const { rules } = rulesWith({ clock });
+    rules.createGame(ann);
+    clock.time += threeHOURS + 1;
+    rules.purgeOldGames();
+    assert.deepStrictEqual(rules.getGameNames(), []);
+});
+
 test('games nobody has touched for three hours are removed', () => {
     const clock = { time: 1000 };
     const { rules } = startGame({ clock });

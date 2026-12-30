@@ -114,3 +114,52 @@ test('someone still connecting when the game starts is taken to the table', asyn
     release();
     await expectAtTheTable(bob);
 });
+
+test('a new game cannot use the name of one in progress', async ({ newPlayer, serverUrl }) => {
+    const alice = await newPlayer('Alice');
+    await alice.createGame(GAME);
+    await alice.startButton.click();
+    await expectAtTheTable(alice);
+
+    await alice.page.goto(serverUrl);
+    await alice.page.locator('#pn').fill('Alice');
+    await alice.page.locator('#gn').fill(GAME);
+    await alice.page.getByRole('button', { name: 'Create game' }).click();
+    await expect(alice.page.getByRole('alert')).toContainText('already a game called ' + GAME);
+    await expect(alice.startButton).toBeHidden();
+
+    // Another name works, and the warning goes away
+    await alice.page.locator('#gn').fill('Saturday night');
+    await expect(alice.page.getByRole('alert')).toBeHidden();
+    await alice.page.getByRole('button', { name: 'Create game' }).click();
+    await alice.startButton.click();
+    await expectAtTheTable(alice);
+});
+
+test('someone who meant the game in progress can join it from the warning', async ({ newPlayer, serverUrl }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    await alice.createGame(GAME);
+    await alice.startButton.click();
+    await expectAtTheTable(alice);
+
+    await bob.page.goto(serverUrl);
+    await bob.page.locator('#pn').fill('Bob');
+    await bob.page.locator('#gn').fill(GAME);
+    await bob.page.getByRole('button', { name: 'Create game' }).click();
+    await bob.page.getByRole('link', { name: 'join that one' }).click();
+    await bob.page.getByRole('button', { name: 'Join game' }).click();
+    await expectAtTheTable(bob);
+});
+
+test('a game that was created but could not be joined can be tried again', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    await alice.page.route(url => url.pathname === '/JoinGame', route => route.abort(), { times: 1 });
+
+    const failed = alice.page.waitForEvent('requestfailed', request => request.url().includes('/JoinGame'));
+    const created = alice.createGame(GAME);
+    await failed;
+    await alice.page.getByRole('button', { name: 'Create game' }).click();
+    await created;
+    await expect(alice.scoreboardRow('Alice')).toBeVisible();
+});
