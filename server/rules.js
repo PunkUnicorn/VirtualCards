@@ -318,7 +318,7 @@ function purgeOldGames(games, now) {
     for (var game in games) {
         if (games[game] == null) continue;
         console.log('purging old games, looking at ', games[game].game);
-        var mostRecent = 0;
+        var mostRecent = games[game].createdOn; // for a game that nobody joined
         var keys = games[game].playerActivity.keys();
         for (var activity in keys) {
             var act = games[game].playerActivity.get(keys[activity]);
@@ -610,8 +610,15 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         };
     }
 
-    // Does not add the creator as a player. They join separately
+    // Does not add the creator as a player. They join separately. Returns null if another game has the name.
+    // A creator who asks again before starting gets the same game, because joining it may have failed
     function createGame(pram) {
+        var existing = findGame(pram.game);
+        if (existing) {
+            var isTheirs = existing.creator === pram.playerName && existing.roundCount == 0;
+            return isTheirs ? existing : null;
+        }
+
         var gameObj = {};
         gameObj.game = pram.game;
         gameObj.list = [];
@@ -786,7 +793,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         return cloneRound(games, gameInfo, pram);
     }
 
-    // The first game with this name, or undefined
+    // The game with this name, or undefined
     function findGame(name) {
         return games.find(gameObj => gameObj != null && gameObj.game == name);
     }

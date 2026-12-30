@@ -264,7 +264,7 @@ function createRequestHandler({ allCards, rules, live }) {
         var pram = preamble(reqObj);
         if (!pram.isOk) return sendText(res, "I'm sorry Dave I can't let you do that");
 
-        // The lobby creates the game if the reply names a different one
+        // For an invite, the lobby creates the game if the reply names a different one
         sendJson(res, rules.joinGame(pram) || { game: 'WTF!!!1' });
     }
 
@@ -284,7 +284,9 @@ function createRequestHandler({ allCards, rules, live }) {
 
     function createGame(reqObj, res) {
         var pram = preamble(reqObj);
-        sendJson(res, pram.isOk ? rules.createGame(pram) : { game: 'WTF!!' });
+        if (!pram.isOk) return sendJson(res, { game: 'WTF!!' });
+
+        sendJson(res, rules.createGame(pram) || { game: 'WTF!!', nameTaken: true });
     }
 
     // The creator's own cards, sent as JSON in the body because they are too long for a URL.
