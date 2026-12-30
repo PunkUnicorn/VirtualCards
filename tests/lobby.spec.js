@@ -180,7 +180,7 @@ test('everyone hears the starting whistle before the table opens', async ({ newP
 
     for (const player of [alice, bob]) {
         await expect(player.hand).toHaveCount(10);
-        // The chime is over after 0.7 seconds. Allows for the browser starting it a little late
-        expect(Number(await player.page.evaluate(() => sessionStorage.secondsHeard))).toBeGreaterThan(0.6);
+        // All of it is 2.5 seconds
+        expect(Number(await player.page.evaluate(() => sessionStorage.secondsHeard))).toBeGreaterThan(2.4);
     }
 });

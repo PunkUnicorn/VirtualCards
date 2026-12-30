@@ -546,21 +546,21 @@
                 return new Promise(resolve => setTimeout(resolve, milliseconds));
             }
 
-            // Leaving the page cuts the whistle off, so this resolves once the chime has been heard. What is left of
-            // the sound after that is only it fading away. Doesn't wait if there is nothing to hear
+            // Leaving the page cuts the whistle off, so this resolves once all of it has been heard, and a moment more.
+            // Doesn't wait if there is nothing to hear
             async function playStartingWhistle() {
                 if (!soundOn) return;
-                const chimeLasts = 700;
+                const enjoyTheWhistle = 3000; // the sound lasts 2.5 seconds
                 try {
                     await document.getElementById('sndWhistle').play(); // until it starts
-                    await pause(chimeLasts);
+                    await pause(enjoyTheWhistle);
                 } catch (err) {
                     console.log('no whistle:', err); // the browser can refuse to play sounds
                 }
             }
 
             async function playRound() {
-                const longestWait = 1000; // in case the sound is slow to arrive
+                const longestWait = 4000; // in case the sound is slow to arrive
                 await Promise.race([playStartingWhistle(), pause(longestWait)]);
 
                 var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
