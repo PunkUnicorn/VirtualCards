@@ -105,3 +105,34 @@ div.card-fixed-top {
     margin: 0 12px;
     overflow-wrap: break-word;
 }
+
+/* Says that somebody voted to discard answer cards. Fills the gap after the last card, as wide as two cards */
+.discard-notice {
+    float: left;
+    width: 184px;
+    min-height: 125.09217px;
+    margin: 2px;
+    padding: 8px 10px;
+    border: 2px dashed #734242;
+    border-radius: 4px;
+    background: #FFFFFF;
+    font-size: 14px; /* so that three lines and the button fit in the height of a card */
+    line-height: 1.3;
+}
+
+.discard-notice-message {
+    display: flex;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.discard-notice-text {
+    flex: 1;
+    min-width: 0;
+    margin-left: 10px;
+    overflow-wrap: break-word;
+}
+
+.discard-notice button {
+    width: 100%;
+}

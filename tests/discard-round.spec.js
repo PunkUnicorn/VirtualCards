@@ -30,6 +30,7 @@ test('players vote for a discard round, swap cards, and carry on without voting'
         await expect(player.finishDiscardButton).toHaveText('Keep all my cards');
         await expect(player.submitButton).toBeHidden();
         await expect(player.discardVoteButton).toBeHidden();
+        await expect(player.discardNotice).toBeHidden();
         await expect(player.rejectButton).toBeHidden();
     }
 
@@ -137,4 +138,71 @@ test('the reject button is black and the discard vote is white, like the cards t
     await expect(alice.rejectButton).toHaveCSS('background-color', 'rgb(0, 0, 0)');
     await expect(alice.discardVoteButton).toContainText('answer cards');
     await expect(alice.discardVoteButton).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+});
+
+test('a message says who voted to discard, and lets the others join in', async ({ startGame, newPlayer }) => {
+    const { alice, bob } = await startGame();
+    const link = await alice.page.locator('#txtGameLink').inputValue();
+    const others = [];
+    for (const name of ['Cat', 'Dan', 'Eve']) {
+        const player = await newPlayer(name);
+        await player.joinGame(link);
+        await expect(alice.scoreboardRow(name)).toBeVisible();
+        others.push(player);
+    }
+    const [cat, dan, eve] = others;
+    const players = [alice, bob, cat, dan, eve];
+    await expect(bob.discardVoteButton).toContainText('3 votes needed');
+    for (const player of players) await expect(player.discardNotice).toBeHidden();
+
+    // Notes each time the bin starts to twisle. One twisle is several animations, so count the first spin only
+    await bob.page.evaluate(() => {
+        window.twisles = 0;
+        document.querySelector('#discardNotice').addEventListener('animationstart', event => {
+            if (event.elapsedTime === 0 && event.target.getAnimations()[0]?.currentTime < 150) window.twisles++;
+        });
+    });
+    const twisles = () => bob.page.evaluate(() => window.twisles);
+    const cardPlaces = () => bob.hand.evaluateAll(cards => cards.map(card => [card.offsetLeft, card.offsetTop]));
+    const places = await cardPlaces();
+
+    await alice.discardVoteButton.click();
+    for (const player of [bob, cat, dan, eve]) {
+        await expect(player.discardNotice).toContainText('Alice voted to discard answer cards');
+        await expect(player.discardNotice).toContainText('2 more votes needed');
+    }
+    await expect(alice.discardNotice).toBeHidden(); // she has voted
+    await expect.poll(twisles).toBe(1);
+    expect(await cardPlaces()).toEqual(places); // a card that moved could be clicked by mistake
+
+    // Drawing the page again without a new vote leaves the bin alone
+    const refreshed = bob.page.waitForResponse(response => new URL(response.url()).pathname === '/Players');
+    await bob.page.getByRole('button', { name: 'Refresh' }).last().click();
+    await refreshed;
+    expect(await twisles()).toBe(1);
+
+    await cat.discardTooButton.click();
+    await expect(cat.discardNotice).toBeHidden();
+    await expect(bob.discardNotice).toContainText('Cat voted to discard answer cards');
+    await expect(bob.discardNotice).toContainText('1 more vote needed');
+    await expect.poll(twisles).toBe(2);
+
+    // Cat changes her mind, and then so does Alice
+    await cat.discardVoteButton.click();
+    for (const player of [bob, cat]) {
+        await expect(player.discardNotice).toContainText('Alice voted to discard answer cards');
+        await expect(player.discardNotice).toContainText('2 more votes needed');
+    }
+    await alice.discardVoteButton.click();
+    for (const player of players) await expect(player.discardNotice).toBeHidden();
+
+    // Once there are enough votes everyone is told, including those who voted
+    await alice.discardVoteButton.click();
+    await cat.discardTooButton.click();
+    await expect(dan.discardNotice).toContainText('1 more vote needed');
+    await dan.discardTooButton.click();
+    for (const player of players) {
+        await expect(player.discardNotice).toContainText('Discard round next');
+        await expect(player.discardTooButton).toBeHidden();
+    }
 });
