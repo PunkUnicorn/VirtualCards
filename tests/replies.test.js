@@ -23,12 +23,12 @@ function startServerAsking(t, question) {
 }
 
 // Ann and Bob, in round 1
-async function startGame(t, question = 'I like ______.') {
+async function startGame(t, question = 'I like ______.', choices = '') {
     const port = await startServerAsking(t, question);
     await get(port, '/CreateGame?' + as(ANN));
     await get(port, '/JoinGame?' + as(ANN));
     await get(port, '/JoinGame?' + as(BOB));
-    const round = await asJson(get(port, '/CreateRound?Current=0&Decks=CaHUkMain&' + as(ANN)));
+    const round = await asJson(get(port, '/CreateRound?Current=0&Decks=CaHUkMain&' + as(ANN) + choices));
     return { port, round };
 }
 
@@ -88,7 +88,7 @@ test('the round as a player sees it', async t => {
         question: 'I like ______.',
         questionBlankCount: 1,
         questionNumber: 1,
-        rejection: { count: 0, needed: 2, latest: null, allowed: true, haveRejected: false },
+        rejection: { count: 0, needed: 1, latest: null, allowed: true, haveRejected: false },
         players: { list: [ANN, BOB], submitted: [], voted: [false, false], readyForNextRound: [false, false] },
         game: 'friday',
         roundCount: 1,
@@ -173,7 +173,7 @@ test('/VoteToDiscard and /Discard', async t => {
 });
 
 test('/RejectQuestion swaps the question when both players want to', async t => {
-    const { port } = await startGame(t);
+    const { port } = await startGame(t, undefined, '&RejectNeeds=everyone');
     const reject = (player, question) => get(port, '/RejectQuestion?' + as(player) + '&Question=' + question);
 
     assert.strictEqual((await asJson(reject(ANN, 1))).questionNumber, 1);

@@ -321,10 +321,12 @@ function createRequestHandler({ allCards, rules, live }) {
         var pram = preamble(reqObj);
         if (!pram.isOk) return res.end();
 
-        // The creator's tick boxes in the lobby. On unless turned off
+        // The creator's choices in the lobby. Votes are on unless turned off, and need half unless set to everyone
         var options = {
             allowReject: reqObj.query.AllowReject !== 'false',
-            allowDiscardVote: reqObj.query.AllowDiscardVote !== 'false'
+            rejectNeeds: reqObj.query.RejectNeeds === 'everyone' ? 'everyone' : 'half',
+            allowDiscardVote: reqObj.query.AllowDiscardVote !== 'false',
+            discardNeeds: reqObj.query.DiscardNeeds === 'everyone' ? 'everyone' : 'half'
         };
         var round = rules.createRound(pram, getCurrent(reqObj), reqObj.query.Decks, options);
         if (round) sendJson(res, round);
