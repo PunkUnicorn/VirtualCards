@@ -88,7 +88,7 @@ test('the round as a player sees it', async t => {
         question: 'I like ______.',
         questionBlankCount: 1,
         questionNumber: 1,
-        rejection: { count: 0, needed: 2, allowed: true, haveRejected: false },
+        rejection: { count: 0, needed: 2, latest: null, allowed: true, haveRejected: false },
         players: { list: [ANN, BOB], submitted: [], voted: [false, false], readyForNextRound: [false, false] },
         game: 'friday',
         roundCount: 1,

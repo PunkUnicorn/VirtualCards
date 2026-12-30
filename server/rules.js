@@ -320,12 +320,15 @@ function hasEveryoneAnswered(gameObj) {
 }
 
 // The active players who want a different question, and how many it takes: more than half of them. This includes
-// anyone who joined during the round, because they are let into it if the question is replaced
+// anyone who joined during the round, because they are let into it if the question is replaced.
+// `latest` is the last of them to have asked, or null
 function countRejections(gameObj) {
     var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
+    var rejectedBy = Array.from(gameObj.rejectedBy).filter(player => active.includes(player)); // oldest first
     return {
-        count: active.filter(player => gameObj.rejectedBy.has(player)).length,
-        needed: Math.floor(active.length / 2) + 1
+        count: rejectedBy.length,
+        needed: Math.floor(active.length / 2) + 1,
+        latest: rejectedBy.length > 0 ? rejectedBy[rejectedBy.length - 1] : null
     };
 }
 

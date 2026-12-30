@@ -89,3 +89,19 @@ div.card-fixed-top {
     z-index: 100;
     height: 0px;
 }
+
+/* Says that somebody voted to reject the question. At the top of the black question card */
+.reject-notice {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border: 2px solid #777777;
+    border-radius: 8px;
+}
+
+.reject-notice-text {
+    flex: 1;
+    min-width: 0;
+    margin: 0 12px;
+    overflow-wrap: break-word;
+}

@@ -87,6 +87,63 @@ test.describe('one blank', () => {
         await expect(alice.rejectButton).toContainText('2 more needed');
     });
 
+    test('a message says who voted to reject the card, and lets the others join in', async ({ startGame, newPlayer }) => {
+        const { alice, bob } = await startGame();
+        const link = await alice.page.locator('#txtGameLink').inputValue();
+        const [cat, dan] = [await newPlayer('Cat'), await newPlayer('Dan')];
+        for (const player of [cat, dan]) {
+            await player.joinGame(link);
+            await expect(player.waitingMessage).toBeVisible();
+        }
+        const players = [alice, bob, cat, dan];
+        for (const player of players) await expect(player.rejectNotice).toBeHidden();
+
+        // Notes each time the thumb starts to twisle. One twisle is several animations, so count the first spin only
+        await dan.page.evaluate(() => {
+            window.twisles = 0;
+            document.querySelector('#rejectNotice').addEventListener('animationstart', event => {
+                if (event.elapsedTime === 0 && event.target.getAnimations()[0]?.currentTime < 150) window.twisles++;
+            });
+        });
+        const rejected = await alice.question.textContent();
+        await alice.rejectButton.click();
+        for (const player of [bob, cat, dan]) {
+            await expect(player.rejectNotice).toContainText('Alice voted to reject this question');
+            await expect(player.rejectNotice).toContainText('2 more votes needed');
+        }
+        await expect(alice.rejectNotice).toBeHidden(); // she has voted
+        await expect.poll(() => dan.page.evaluate(() => window.twisles)).toBe(1);
+
+        // Drawing the page again without a new vote leaves the thumb alone
+        const refreshed = dan.page.waitForResponse(response => new URL(response.url()).pathname === '/Players');
+        await dan.page.getByRole('button', { name: 'Refresh' }).last().click();
+        await refreshed;
+        expect(await dan.page.evaluate(() => window.twisles)).toBe(1);
+
+        await bob.rejectTooButton.click();
+        await expect(dan.rejectNotice).toContainText('Bob voted to reject this question');
+        await expect(dan.rejectNotice).toContainText('1 more vote needed');
+        await expect.poll(() => dan.page.evaluate(() => window.twisles)).toBe(2);
+        await expect(bob.rejectNotice).toBeHidden();
+        await expect(bob.question).toHaveText(rejected);
+
+        await dan.rejectTooButton.click();
+        for (const player of players) {
+            await expect(player.question).not.toHaveText(rejected);
+            await expect(player.rejectNotice).toBeHidden();
+        }
+    });
+
+    test('the message goes away once everyone has answered', async ({ startGame }) => {
+        const { alice, bob } = await startGame();
+        await alice.rejectButton.click();
+        await bob.pickCards(1);
+        await expect(bob.rejectNotice).toContainText('Alice voted'); // Bob can still agree to a new card
+        await alice.pickCards(1);
+        await expect(bob.voteButtons).toHaveCount(2);
+        await expect(bob.rejectNotice).toBeHidden();
+    });
+
     test('an answer sent just as the card is rejected is not used for the next card', async ({ startGame }) => {
         const { alice, bob } = await startGame();
         await alice.rejectButton.click();
