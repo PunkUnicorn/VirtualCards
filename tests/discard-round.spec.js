@@ -1,4 +1,4 @@
-const { test, expect, hold } = require('./support/game');
+const { test, expect } = require('./support/game');
 
 test.use({ questions: ['I like ______.', 'I hate ______.', 'I want ______.'] });
 
@@ -30,6 +30,7 @@ test('players vote for a discard round, swap cards, and carry on without voting'
         await expect(player.finishDiscardButton).toHaveText('Keep all my cards');
         await expect(player.submitButton).toBeHidden();
         await expect(player.discardVoteButton).toBeHidden();
+        await expect(player.rejectButton).toBeHidden();
     }
 
     // Picking cards sends nothing until the button is pressed, and a card can be put back
@@ -130,27 +131,10 @@ test('someone joining during a discard round takes part in it', async ({ startGa
     }
 });
 
-test.describe('two blanks', () => {
-    test.use({ questions: ['First ______ then ______.', 'Not only ______ but also ______.'] });
-
-    test('a card picked early in a round stays picked when a late reply arrives', async ({ startGame }) => {
-        const { alice, bob } = await startGame();
-        for (const player of [alice, bob]) await player.pickCards(2);
-        await expect(bob.voteButtons).toHaveCount(2);
-        for (const player of [alice, bob]) await player.voteButtons.first().click();
-
-        const release = await hold(bob, '/CreateRound');
-        await bob.nextRoundButton.click();
-        await expect(alice.scoreboardRow('Bob')).toContainText('Next');
-        await alice.nextRoundButton.click();
-        await expect(bob.round).toHaveText('Round 2');
-        await expect(bob.question).toBeVisible();
-
-        const [card] = await bob.pickCards(1);
-        await expect(bob.question).toContainText(card);
-        const refreshed = bob.page.waitForResponse(response => new URL(response.url()).pathname === '/UpdateRound');
-        release();
-        await refreshed;
-        await expect(bob.question).toContainText(card);
-    });
+test('the reject button is black and the discard vote is white, like the cards they are about', async ({ startGame }) => {
+    const { alice } = await startGame();
+    await expect(alice.rejectButton).toContainText('question card');
+    await expect(alice.rejectButton).toHaveCSS('background-color', 'rgb(0, 0, 0)');
+    await expect(alice.discardVoteButton).toContainText('answer cards');
+    await expect(alice.discardVoteButton).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 });

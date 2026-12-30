@@ -128,6 +128,11 @@ function getCurrent(reqObj) {
     return current;
 }
 
+// The round's questionNumber, or undefined if it was not sent
+function getQuestion(reqObj) {
+    return reqObj.query.Question === undefined ? undefined : Number(reqObj.query.Question);
+}
+
 function getActive(reqObj, defaultValue) {
     var active = defaultValue;
     try {
@@ -332,7 +337,14 @@ function createRequestHandler({ allCards, rules, live }) {
 
     function submitAnswer(reqObj, res) {
         var pram = preamble(reqObj);
-        var round = pram.isOk && rules.submitAnswer(pram, getCards(reqObj));
+        var round = pram.isOk && rules.submitAnswer(pram, getCards(reqObj), getQuestion(reqObj));
+        if (round) sendJson(res, round);
+        else res.end();
+    }
+
+    function rejectQuestion(reqObj, res) {
+        var pram = preamble(reqObj);
+        var round = pram.isOk && rules.rejectQuestion(pram, getQuestion(reqObj));
         if (round) sendJson(res, round);
         else res.end();
     }
@@ -428,6 +440,7 @@ function createRequestHandler({ allCards, rules, live }) {
             case '/CreateRound':  return createRound(reqObj, res);
             case '/PlayRoundUi':  return playRoundUi(reqObj, res);
             case '/SubmitAnswer': return submitAnswer(reqObj, res);
+            case '/RejectQuestion': return rejectQuestion(reqObj, res);
             case '/Discard':      return discard(reqObj, res);
             case '/VoteToDiscard': return voteToDiscard(reqObj, res);
             case '/SubmitVote':   return submitVote(reqObj, res);

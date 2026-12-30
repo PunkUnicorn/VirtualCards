@@ -32,9 +32,9 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. If another game has the name, the reply is `{"game":"WTF!!","nameTaken":true}`, and the lobby asks for a different one. A creator who asks again before the first round gets the same game back, so that a failed join can be retried. |
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
 | `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
-| `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
+| `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
-| `/SubmitAnswer`, `/Discard`, `/VoteToDiscard` | If it is refused, the reply is empty. |
+| `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/VoteToDiscard` | If it is refused, the reply is empty. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
 | `/Players`, `/VoteToDiscard` | Players, their activity and who wants a discard round. `/Players` is empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |

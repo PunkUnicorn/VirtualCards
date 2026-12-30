@@ -96,6 +96,8 @@
                             
                             case 'Back':
                             case 'Away':
+                            case 'Rejected':
+                            case 'Paws': // someone joined, so it may take more players to reject the card
                                 triggerRefresh = true;
                                 break;                                
                         }
@@ -285,6 +287,7 @@
                         <div id ='txtBlame'></div>
                         <br/>
                         <button id='btnActivity' class='w3-btn w3-white w3-center' onclick='onActivityClick(event, gameObj, passName, playerName)'><span class='activity-btn w3-small fa fa-hourglass-o'></span> </button>
+                        <button id='btnReject' style='display:none' class='w3-btn w3-black' onclick='onRejectQuestion(gameObj, passName, playerName)'><span class='fa fa-thumbs-down'></span> <span id='txtReject'></span></button>
                         <button id='btnKick' class='w3-btn w3-white w3-left w3-animate-opacity' onclick='onBooOutDouchebag(event, gameObj, passName, playerName)'><span class='activity-btn w3-small fa fa-hourglass-o'></span> Force</button>
                         <button id='btnDiscardVote' class='w3-btn w3-white w3-animate-opacity' style='display:none' onclick='onDiscardVote(gameObj, passName, playerName)'><span class='w3-small fa fa-trash-o'></span> <span id='txtDiscardVote'></span></button>
                         <div class='w3-padding-xlarge'>
@@ -688,6 +691,7 @@
                     priorRound.answerCount = 0;
                 } else {
                     priorRound.roundCount = gameObj.o.roundCount;
+                    priorRound.questionNumber = gameObj.o.questionNumber;
                     priorRound.haveSubmitted = gameObj.o.haveSubmitted;
                     priorRound.haveVoted = gameObj.o.haveVoted;
                     priorRound.haveScores = gameObj.o.haveScores;
@@ -704,9 +708,14 @@
             }
 
             if (gameObj.o.game != passName) return;
+
+            // Cards picked for one question, or picked to discard, are not an answer to the next one
+            // (the earlier question is unknown on the first draw, and when redrawing without asking the server)
+            if (typeof priorRound.questionNumber != 'undefined' && priorRound.questionNumber != gameObj.o.questionNumber) {
+                if (cardSelection.length > 0) clearCardSelection(gameObj);
+                $('#divQuestionArea').removeClass('card-spin'); // so that drawRound() spins the new question
+            }
             if (typeof priorRound.roundCount != 'undefined' && priorRound.roundCount != gameObj.o.roundCount) {
-                // Cards picked for the last round are not an answer to this one. With no reply, this is only a redraw
-                if (responseText.length > 0) clearCardSelection(gameObj);
                 getRefreshed(/*closure->*/cardSelection, gameObj, passName, playerName, false, true);
                 return;
             }
@@ -732,6 +741,8 @@
 
             var showMsg = !isJoinedPlayerNotInRound && isPaused;
             $('#notPlayingConfirm').toggle(showMsg);
+
+            drawReject(gameObj);
 
             window.setTimeout( function (gameObj, priorRound, playerName, isVoteSelectedOnUi) {
                 $('#txtRoundNumber').text('Round ' + gameObj.o.roundCount);
@@ -892,6 +903,14 @@
             }, 0, gameObj, priorRound, playerName, isVoteSelectedOnUi);
 
         };
+
+        // The button stays after an answer, so that those who answered first can still agree to a new card
+        function drawReject(gameObj) {
+            var rejection = gameObj.o.rejection;
+            var tally = rejection.count > 0 ? ' (' + (rejection.needed - rejection.count) + ' more needed)' : '';
+            $('#txtReject').text((rejection.haveRejected ? 'Rejected' : 'Reject question card') + tally);
+            $('#btnReject').prop('disabled', rejection.haveRejected).toggle(rejection.allowed);
+        }
 
         function makeGameLink(passName, playerName) {
             var link = cardApi.getRoot(window.document.URL) + '/?Game=' + encodeURIComponent( passName ) + '&Invite=' + encodeURIComponent( playerName ) ;
@@ -1067,8 +1086,19 @@
             };
 
             cardApi.sendSomething(cardSelection, '/SubmitAnswer?Game=' + encodeURIComponent( passName ) + '&Player=' + encodeURIComponent( playerName ) + '&Cards='
-                + encodeURIComponent( JSON.stringify(cardSelection)), beforeSend, onSuccess, gameObj, passName, playerName, onFailure);
+                + encodeURIComponent( JSON.stringify(cardSelection)) + '&Question=' + gameObj.o.questionNumber, beforeSend, onSuccess, gameObj, passName, playerName, onFailure);
 
+        }
+
+        function onRejectQuestion(gameObj, passName, playerName) {
+            if (soundOn) setTimeout(function() { if (soundOn) $("#sndClank").trigger('stop').trigger('play'); }, 0);
+
+            var onSuccess = function(cardSelection, gameObj, passName, playerName) {
+                getRefreshed(cardSelection, gameObj, passName, playerName, true);
+            };
+            cardApi.sendSomething(cardSelection, '/RejectQuestion?Game=' + encodeURIComponent( passName )
+                + '&Player=' + encodeURIComponent( playerName )
+                + '&Question=' + gameObj.o.questionNumber, function() {}, onSuccess, gameObj, passName, playerName);
         }
 
         // Returns HTML
