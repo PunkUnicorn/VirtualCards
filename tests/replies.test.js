@@ -55,6 +55,9 @@ test('lobby replies', async t => {
         { game: 'friday', list: [], creator: ANN, roundCount: 0 }); // the creator has not joined yet
     assert.strictEqual((await get(port, '/CreateGame')).body, '{"game":"WTF!!"}');
 
+    // The lobby asks for another name when it sees nameTaken
+    assert.strictEqual((await get(port, '/CreateGame?' + as(BOB))).body, '{"game":"WTF!!","nameTaken":true}');
+
     assert.deepStrictEqual(await asJson(get(port, '/JoinGame?' + as(ANN))),
         { game: 'friday', creator: ANN, list: [ANN], roundCount: 0 });
     assert.deepStrictEqual((await asJson(get(port, '/JoinGame?' + as(BOB)))).list, [ANN, BOB]);

@@ -28,8 +28,8 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 
 | Route | What to preserve |
 | --- | --- |
-| `/JoinGame` | If the game does not exist, the reply names a different game (`WTF!!!1`). The lobby relies on that mismatch to know it should create one. |
-| `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. |
+| `/JoinGame` | If the game does not exist, the reply names a different game (`WTF!!!1`). With an invite link, the lobby relies on that mismatch to know it should create one. |
+| `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. If another game has the name, the reply is `{"game":"WTF!!","nameTaken":true}`, and the lobby asks for a different one. A creator who asks again before the first round gets the same game back, so that a failed join can be retried. |
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
 | `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
@@ -64,6 +64,5 @@ The split left these as they were, so that nothing changed for players. Each is 
 - Live updates go to every connected player in every game, and do not say which game they are about.
 - A vote is accepted before everyone has answered, and an answer can be changed after it is submitted. Only the page discourages this.
 - Card counts come from finding words such as "one" or "two" anywhere in some questions, so "one" inside "everyone" would count.
-- `purgeOldGames()` never removes a game that was created but not joined.
 - Anyone's `/CreateRound` before the first round builds the decks and fixes the choice of decks, although only the creator's can start the game.
 - A request that repeats `Player=` skips the name checksum, because the two names arrive as a list.

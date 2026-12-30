@@ -135,6 +135,10 @@
                         <p data-bind='visible:isInvite()'>Press Join Game to begin!</p>
                         <label for='gn' class='w3-large'>Game name</label>
                         <input id='gn' data-bind='textInput:game, disable:isInvite()' oninput="cleanUi(); viewModel.isJoined(false); viewModel.isCreator(false); viewModel.isStarted(false);" class='w3-input w3-blue-grey'/>
+                        <p id='gameNameTaken' role='alert' class='w3-text-red' data-bind='visible:takenGame().length > 0'>
+                            There is already a game called <b data-bind='text:takenGame'></b>.
+                            Choose another name, or <a data-bind='attr:{href:takenGameLink}'>join that one</a>.
+                        </p>
                         <div class='w3-center w3-padding-small'>
                             <div class='card-horizontal'></div>
                             <div class='card-horizontal'></div>
@@ -285,12 +289,18 @@
                 creator: ko.observable(''),
                 isJoined: ko.observable(false),
                 isStarted: ko.observable(false),
+                takenGame: ko.observable(''), // set when a new game's name is already in use
                 selectedDecks: ko.observableArray([]),
                 customQuestions: ko.observable(''),
                 customAnswers: ko.observable(''),
                 customCardsProblem: ko.observable(''),
                 uniqueTags: ko.observable(uniqueTags)
             };
+
+            viewModel.takenGameLink = ko.pureComputed(function() {
+                return inviteLink(viewModel.takenGame(), viewModel.player()) + '&Player=' + encodeURIComponent(viewModel.player());
+            });
+            viewModel.game.subscribe(function() { viewModel.takenGame(''); });
 
             ko.applyBindings(viewModel);
             var table = null;
@@ -536,8 +546,12 @@
                 return '?Game=' + encodeURIComponent(gameName) + '&Player=' + encodeURIComponent(playerName);
             }
 
+            function inviteLink(gameName, invitedBy) {
+                return cardApi.getRoot(window.document.URL) + '/?Game=' + encodeURIComponent(gameName) + '&Invite=' + encodeURIComponent(invitedBy);
+            }
+
             function showInviteLink(gameName) {
-                const link = cardApi.getRoot(window.document.URL) + '/?Game=' + encodeURIComponent(gameName) + '&Invite=' + encodeURIComponent(playerName);
+                const link = inviteLink(gameName, playerName);
                 $('#txtGameLink').val(link);
                 $('#creatorInviteLink').val(link);
             }
@@ -565,7 +579,8 @@
 
             var isJoining = false;
 
-            // Joins the game, creating it first if there isn't one. Once joined, only refreshes the players.
+            // Creates a game and joins it, or with an invite, joins the game and creates it only if it has gone.
+            // Once joined, only refreshes the players.
             async function joinOrCreate(viewModel) {
                 if (isJoining) return;
 
@@ -581,14 +596,21 @@
                 try {
                     const query = gameQuery(gameName);
 
-                    let game = JSON.parse(await cardApi.get('/JoinGame' + query));
-                    initAutoRefreshPush(playerName);
+                    let game = null;
+                    if (viewModel.isInvite()) {
+                        game = JSON.parse(await cardApi.get('/JoinGame' + query));
+                    }
 
-                    if (game.game != gameName) {
-                        await cardApi.get('/CreateGame' + query);
+                    if (!game || game.game != gameName) {
+                        const created = JSON.parse(await cardApi.get('/CreateGame' + query));
+                        if (created.nameTaken && !viewModel.isInvite()) {
+                            viewModel.takenGame(gameName);
+                            return;
+                        }
                         game = JSON.parse(await cardApi.get('/JoinGame' + query));
                         if (game.game != gameName) return;
                     }
+                    initAutoRefreshPush(playerName);
 
                     viewModel.isJoined(true);
                     viewModel.isStarted(game.roundCount > 0);
