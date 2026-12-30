@@ -157,6 +157,105 @@ test('the next round waits for everyone, and is only created once', () => {
     assert.strictEqual(rules.getRound(bob).roundCount, 2);
 });
 
+test('a question is replaced when more than half of the active players reject it', () => {
+    const { rules } = rulesWith({ questions: ['First ______.', 'Second ______ and ______.', 'Third ______.'] });
+    const dan = { game: 'friday', playerName: 'dan' };
+    rules.createGame(ann);
+    for (const player of [ann, bob, cat, dan]) rules.joinGame(player);
+    rules.createRound(ann, 0, 'Test');
+
+    // Two of four is not more than half, and rejecting twice counts once
+    rules.rejectQuestion(ann, 1);
+    rules.rejectQuestion(ann, 1);
+    const half = rules.rejectQuestion(bob, 1);
+    assert.deepStrictEqual(half.rejection, { count: 2, needed: 3, allowed: true, haveRejected: true });
+    assert.strictEqual(half.question, 'First ______.');
+
+    const swapped = rules.rejectQuestion(cat, 1);
+    assert.strictEqual(swapped.question, 'Second ______ and ______.');
+    assert.deepStrictEqual([swapped.questionBlankCount, swapped.roundCount], [2, 1]);
+    assert.deepStrictEqual(swapped.rejection, { count: 0, needed: 3, allowed: true, haveRejected: false });
+});
+
+test('rejecting a question gives back the cards already played on it', () => {
+    const { rules } = startGame({ questions: ['______ and ______.', 'Next ______.', 'Last ______.'] });
+    const { heldCards } = rules.getRound(ann);
+    const answered = rules.submitAnswer(ann, ['answer 3', 'answer 1']);
+    assert.notDeepStrictEqual(answered.heldCards, heldCards);
+
+    rules.rejectQuestion(ann, 1);
+    rules.rejectQuestion(bob, 1);
+    const round = rules.getRound(ann);
+    assert.deepStrictEqual([round.heldCards, round.haveSubmitted, round.players.submitted], [heldCards, false, []]);
+});
+
+test("the creator's own cards can be rejected, drawn as the replacement and given back", () => {
+    const { rules } = rulesWith({ questions: [] });
+    rules.createGame(ann);
+    rules.joinGame(ann);
+    rules.joinGame(bob);
+    rules.setCustomCards(ann, { questions: ['Our first ______.', 'Our second ______.'], answers: ['our answer'] });
+
+    const round = rules.createRound(ann, 0, 'Test');
+    assert.strictEqual(round.question, 'Our first ______.');
+    assert.ok(round.heldCards.includes('our answer'));
+    assert.ok(!rules.submitAnswer(ann, ['our answer']).heldCards.includes('our answer'));
+
+    rules.rejectQuestion(ann, 1);
+    assert.strictEqual(rules.rejectQuestion(bob, 1).question, 'Our second ______.');
+    assert.deepStrictEqual(rules.getRound(ann).heldCards, round.heldCards);
+});
+
+test('clicks meant for a rejected question do not count for the next one', () => {
+    const { rules } = startGame();
+    rules.rejectQuestion(ann, 1);
+    rules.rejectQuestion(bob, 1);
+
+    assert.strictEqual(rules.rejectQuestion(ann, 1), null);
+    assert.strictEqual(rules.submitAnswer(ann, ['answer 0'], 1), null);
+    assert.ok(rules.submitAnswer(ann, ['answer 0'], 2));
+});
+
+test('a question cannot be rejected once everyone has answered, or if it is the last', () => {
+    const { rules } = startGame({ questions: ['One ______.', 'Two ______.'] });
+    answerWithFirstCard(rules, ann);
+    answerWithFirstCard(rules, bob);
+    assert.strictEqual(rules.rejectQuestion(ann, 1), null);
+
+    const last = startGame({ questions: ['Only ______.'] }).rules;
+    assert.strictEqual(last.getRound(ann).rejection.allowed, false);
+    assert.strictEqual(last.rejectQuestion(ann, 1), null);
+});
+
+test('someone who joins during a round can reject its question, and plays the new one', () => {
+    const { rules } = startGame({ questions: ['One ______.', 'Two ______.', 'Three ______.'] });
+    rules.rejectQuestion(ann, 1);
+    answerWithFirstCard(rules, bob);
+    rules.joinGame(cat);
+    rules.readyForNextRound(cat, 1);
+    assert.deepStrictEqual(rules.getRound(cat).rejection, { count: 1, needed: 2, allowed: true, haveRejected: false });
+
+    const round = rules.rejectQuestion(cat, 1);
+    assert.deepStrictEqual([round.question, round.roundCount, round.isActive], ['Two ______.', 1, true]);
+    assert.deepStrictEqual(round.players.list, ['ann', 'bob', 'cat']);
+    assert.deepStrictEqual(round.players.readyForNextRound, [false, false, false]);
+    assert.deepStrictEqual(rules.getPlayers('friday').activity.map(player => player.lastActivity),
+        ['New card', 'New card', 'New card']);
+
+    // Everyone, including Cat, is now waited for
+    answerWithFirstCard(rules, ann);
+    assert.strictEqual(answerWithFirstCard(rules, bob).canVoteYet, false);
+    assert.strictEqual(answerWithFirstCard(rules, cat).canVoteYet, true);
+});
+
+test('a player who goes away no longer counts against a rejection', () => {
+    const { rules } = startGame();
+    rules.rejectQuestion(ann, 1);
+    rules.setActive(bob, false);
+
+    assert.strictEqual(rules.getRound(ann).questionNumber, 2);
+});
+
 test('someone joining late gets a hand, and is waited for from the next round', () => {
     const { rules } = startGame();
 

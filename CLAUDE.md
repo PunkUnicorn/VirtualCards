@@ -41,8 +41,9 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 
 1. The creator's first `/CreateRound` builds the decks and deals ten cards each. Later rounds can be created by any player's page.
 2. Picking the last card a question needs sends `/SubmitAnswer` straight away. "Any number" questions (`questionBlankCount` of -1) are the exception, and need the Submit button.
-3. Clicking an answer sends `/SubmitVote`.
-4. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
+3. Until everyone has answered, any player can click Reject, which sends `/RejectQuestion`. Once more than half of the active players have, the question is replaced, the round number stays the same, and played cards go back to their owners' hands. Anyone who joined during the round counts towards this, and is let into the round when the question changes. `questionNumber` tells the two questions apart, so late clicks are ignored.
+4. Clicking an answer sends `/SubmitVote`.
+5. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
 
 `/Auto` is a server-sent event stream that says who did what. Pages respond by fetching `/UpdateRound` or `/Players`.
 

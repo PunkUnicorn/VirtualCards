@@ -34,7 +34,7 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
-| `/SubmitAnswer` | A rejected answer gets an empty reply. |
+| `/SubmitAnswer`, `/RejectQuestion` | If it is refused, the reply is empty. Otherwise the round as that player sees it. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
 | `/Players` | Players and their activity. Empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |
