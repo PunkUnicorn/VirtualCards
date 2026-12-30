@@ -31,6 +31,7 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | `/JoinGame` | If the game does not exist, the reply names a different game (`WTF!!!1`). The lobby relies on that mismatch to know it should create one. |
 | `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. |
 | `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
+| `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
 | `/SubmitAnswer`, `/RejectQuestion` | If it is refused, the reply is empty. Otherwise the round as that player sees it. |
@@ -50,6 +51,7 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 - **Scores are added when the next round is created**, not when votes come in. `updateScore()` must run before the votes are cleared.
 - **Only one `/CreateRound` may win.** Every player's page sends it. Comparing `Current` with `roundCount` stops extra rounds being created.
 - **Card positions are text.** `createDeck()` stores them from a `for...in` loop, so they are `"12"` and not `12`. Be careful with `===`.
+- **Custom cards are numbered after the shared decks.** Read a card with `getCardText()`, not `allCards[...].deck[...]`, or a game's own cards come out as `undefined`. They are kept with the game and never added to `allCards`, which every game shares.
 - **Deleted games leave a `null` in `games`** so other positions do not move. Every loop has to skip them.
 - **Deck order matters.** Each deck is recorded as a start and end position in one long list, so cards must stay in the order they were loaded.
 - **Only listed files can be downloaded.** `doPageFile()` serves only what is in `PUBLIC_FILES` and `PUBLIC_FOLDERS` in `server/routes.js`. `server/` is private without any extra rule. A new page, or a new folder of things a page uses, has to be added.
