@@ -294,7 +294,7 @@
                     <audio class='set-volume' id='sndCan1' preload="auto" volume='0.4'>
                         <source src='sounds/multimedia_button_click_022.mp3' type='audio/mpeg'><!-- multimedia_percussive_element.mp3 -->
                     </audio>                        
-                    <audio id='sndWhistle' volume='0.4' controls>
+                    <audio id='sndWhistle' preload="auto" volume='0.4' controls>
                         <source src='sounds/multimedia_rollover_019.mp3' type='audio/mpeg'>
                     </audio>                 
                 </div>
@@ -542,9 +542,27 @@
 
             };
 
-            function playRound() {
-                if (soundOn) $("#sndWhistle").trigger('play');
-                
+            function pause(milliseconds) {
+                return new Promise(resolve => setTimeout(resolve, milliseconds));
+            }
+
+            // Leaving the page cuts the whistle off, so this resolves once the chime has been heard. What is left of
+            // the sound after that is only it fading away. Doesn't wait if there is nothing to hear
+            async function playStartingWhistle() {
+                if (!soundOn) return;
+                const chimeLasts = 700;
+                try {
+                    await document.getElementById('sndWhistle').play(); // until it starts
+                    await pause(chimeLasts);
+                } catch (err) {
+                    console.log('no whistle:', err); // the browser can refuse to play sounds
+                }
+            }
+
+            async function playRound() {
+                const longestWait = 1000; // in case the sound is slow to arrive
+                await Promise.race([playStartingWhistle(), pause(longestWait)]);
+
                 var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
                 window.document.location = playRoundLocation;
             };
