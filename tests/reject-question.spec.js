@@ -1,9 +1,6 @@
 const { test, expect, hold } = require('./support/game');
 
-// Players can swap a black card they don't like. These games need everyone to agree, so that one vote of two is not
-// enough. Games that need half are in game-options.spec.js.
-
-test.use({ rejectNeeds: 'Unanimous' });
+// Players can swap a black card they don't like, if they all agree. Games that need only half are in game-options.spec.js.
 
 test.describe('one blank', () => {
     test.use({ questions: ['Why ______?', 'Who is ______?', 'Where is ______?', 'When is ______?'] });

@@ -79,11 +79,8 @@ const test = base.test.extend({
         for (const context of contexts) await context.close();
     },
 
-    // How many votes it takes to reject a question, as the lobby puts it. null leaves it as it is.
-    rejectNeeds: [null, { option: true }],
-
     // Two people meet in the lobby and end up at the same table.
-    startGame: async ({ newPlayer, rejectNeeds }, use) => {
+    startGame: async ({ newPlayer }, use) => {
         await use(async () => {
             const alice = await newPlayer('Alice');
             const bob = await newPlayer('Bob');
@@ -91,8 +88,6 @@ const test = base.test.extend({
             const inviteLink = await alice.createGame('Friday night');
             await bob.joinGame(inviteLink);
             await expect(alice.scoreboardRow('Bob')).toBeVisible();
-
-            if (rejectNeeds) await alice.rejectNeeds.selectOption(rejectNeeds);
 
             // Bob is taken to the table by Alice starting the game
             await alice.startButton.click();

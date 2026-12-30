@@ -41,9 +41,6 @@ function answerWithFirstCard(rules, player) {
     return rules.submitAnswer(player, [heldCards[0]]);
 }
 
-// So that Ann and Bob both have to reject a question, because half of two is one
-const bothReject = { rejectNeeds: 'everyone' };
-
 const scores = rules => rules.getPlayers('friday').activity.map(player => player.score);
 
 test('how many cards a question needs', () => {
@@ -160,12 +157,12 @@ test('the next round waits for everyone, and is only created once', () => {
     assert.strictEqual(rules.getRound(bob).roundCount, 2);
 });
 
-test('a question is replaced when half of the active players reject it', () => {
+test('a question is replaced when half of the active players reject it, if the creator chose that', () => {
     const { rules } = rulesWith({ questions: ['First ______.', 'Second ______ and ______.', 'Third ______.'] });
     const dan = { game: 'friday', playerName: 'dan' };
     rules.createGame(ann);
     for (const player of [ann, bob, cat, dan]) rules.joinGame(player);
-    rules.createRound(ann, 0, 'Test');
+    rules.createRound(ann, 0, 'Test', { rejectNeeds: 'half' });
 
     // Two of four is half, and rejecting twice counts once
     rules.rejectQuestion(ann, 1);
@@ -189,14 +186,14 @@ test('the creator chooses how many votes each kind needs, separately', () => {
         return [rejection.needed, rules.getPlayers('friday').discardVotes.needed];
     };
     for (const [players, half] of [[1, 1], [2, 1], [3, 2], [4, 2], [5, 3]]) {
-        assert.deepStrictEqual(needed(undefined, players), [half, half], players + ' players');
-        assert.deepStrictEqual(needed({ rejectNeeds: 'everyone' }, players), [players, half], players + ' players');
-        assert.deepStrictEqual(needed({ discardNeeds: 'everyone' }, players), [half, players], players + ' players');
+        assert.deepStrictEqual(needed(undefined, players), [players, half], players + ' players');
+        assert.deepStrictEqual(needed({ rejectNeeds: 'half' }, players), [half, half], players + ' players');
+        assert.deepStrictEqual(needed({ discardNeeds: 'everyone' }, players), [players, players], players + ' players');
     }
 });
 
 test('a vote that needs everyone waits only for active players', () => {
-    const { rules } = startGame({}, { rejectNeeds: 'everyone', discardNeeds: 'everyone' });
+    const { rules } = startGame({}, { discardNeeds: 'everyone' });
     rules.joinGame(cat);
     rules.setActive(cat, true);
     for (const player of [ann, bob]) {
@@ -211,7 +208,7 @@ test('a vote that needs everyone waits only for active players', () => {
 });
 
 test('rejecting a question gives back the cards already played on it', () => {
-    const { rules } = startGame({ questions: ['______ and ______.', 'Next ______.', 'Last ______.'] }, bothReject);
+    const { rules } = startGame({ questions: ['______ and ______.', 'Next ______.', 'Last ______.'] });
     const { heldCards } = rules.getRound(ann);
     const answered = rules.submitAnswer(ann, ['answer 3', 'answer 1']);
     assert.notDeepStrictEqual(answered.heldCards, heldCards);
@@ -229,7 +226,7 @@ test("the creator's own cards can be rejected, drawn as the replacement and give
     rules.joinGame(bob);
     rules.setCustomCards(ann, { questions: ['Our first ______.', 'Our second ______.'], answers: ['our answer'] });
 
-    const round = rules.createRound(ann, 0, 'Test', bothReject);
+    const round = rules.createRound(ann, 0, 'Test');
     assert.strictEqual(round.question, 'Our first ______.');
     assert.ok(round.heldCards.includes('our answer'));
     assert.ok(!rules.submitAnswer(ann, ['our answer']).heldCards.includes('our answer'));
@@ -240,7 +237,7 @@ test("the creator's own cards can be rejected, drawn as the replacement and give
 });
 
 test('clicks meant for a rejected question do not count for the next one', () => {
-    const { rules } = startGame({}, bothReject);
+    const { rules } = startGame();
     rules.rejectQuestion(ann, 1);
     rules.rejectQuestion(bob, 1);
 
@@ -261,7 +258,7 @@ test('a question cannot be rejected once everyone has answered, or if it is the 
 });
 
 test('someone who joins during a round can reject its question, and plays the new one', () => {
-    const { rules } = startGame({ questions: ['One ______.', 'Two ______.', 'Three ______.'] }, bothReject);
+    const { rules } = startGame({ questions: ['One ______.', 'Two ______.', 'Three ______.'] });
     rules.rejectQuestion(ann, 1);
     answerWithFirstCard(rules, bob);
     rules.joinGame(cat);
@@ -283,7 +280,7 @@ test('someone who joins during a round can reject its question, and plays the ne
 });
 
 test('a player who goes away no longer counts against a rejection', () => {
-    const { rules } = startGame({}, bothReject);
+    const { rules } = startGame();
     rules.rejectQuestion(ann, 1);
     rules.setActive(bob, false);
 
@@ -291,7 +288,7 @@ test('a player who goes away no longer counts against a rejection', () => {
 });
 
 test('the latest player to reject a question is one who is still playing', () => {
-    const { rules } = startGame({}, bothReject);
+    const { rules } = startGame();
     for (const playerName of ['cat', 'dan', 'eve', 'fay']) rules.joinGame({ game: 'friday', playerName });
     rules.rejectQuestion(bob, 1);
     rules.rejectQuestion(ann, 1);
@@ -617,7 +614,8 @@ test('a question cannot be rejected in a discard round, or lose its votes to one
     rules.discard(ann, []);
     const next = rules.discard(bob, []);
     assert.strictEqual(next.rejection.allowed, true);
-    assert.strictEqual(rules.rejectQuestion(ann, next.questionNumber).roundCount, 3);
+    rules.rejectQuestion(ann, next.questionNumber);
+    assert.strictEqual(rules.rejectQuestion(bob, next.questionNumber).roundCount, 3);
 });
 
 test('a card given back when its question is rejected is not also dealt from a reused pile', () => {

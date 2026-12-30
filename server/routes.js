@@ -321,10 +321,10 @@ function createRequestHandler({ allCards, rules, live }) {
         var pram = preamble(reqObj);
         if (!pram.isOk) return res.end();
 
-        // The creator's choices in the lobby. Votes are on unless turned off, and need half unless set to everyone
+        // The creator's choices in the lobby. Votes are on unless turned off
         var options = {
             allowReject: reqObj.query.AllowReject !== 'false',
-            rejectNeeds: reqObj.query.RejectNeeds === 'everyone' ? 'everyone' : 'half',
+            rejectNeeds: reqObj.query.RejectNeeds === 'half' ? 'half' : 'everyone',
             allowDiscardVote: reqObj.query.AllowDiscardVote !== 'false',
             discardNeeds: reqObj.query.DiscardNeeds === 'everyone' ? 'everyone' : 'half'
         };

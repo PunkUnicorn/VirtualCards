@@ -1,7 +1,7 @@
 const { test, expect } = require('./support/game');
 
 // The creator chooses in the lobby whether players can reject questions and vote to discard, and how many have to
-// agree. Both start ticked, and need half the players.
+// agree. Both start ticked. Rejecting starts as unanimous, and discarding as half the players.
 
 test.use({ questions: ['Why ______?', 'Who is ______?'] });
 
@@ -49,32 +49,29 @@ test('voting to discard answer cards can be turned off', async ({ newPlayer }) =
     }
 });
 
-test('each vote needs half the players if the creator changes nothing', async ({ newPlayer }) => {
+test('rejecting needs everyone and discarding needs half if the creator changes nothing', async ({ newPlayer }) => {
     const [alice, bob] = await startWith(newPlayer, async alice => {
-        for (const choice of [alice.rejectNeeds, alice.discardNeeds]) {
-            await expect(choice.locator('option:checked')).toHaveText('If half the players agree');
-        }
+        await expect(alice.rejectNeeds.locator('option:checked')).toHaveText('Unanimous');
+        await expect(alice.discardNeeds.locator('option:checked')).toHaveText('If half the players agree');
     });
-    await expect(bob.rejectButton).toContainText('1 vote needed');
+    await expect(bob.rejectButton).toContainText('2 votes needed');
     await expect(bob.discardVoteButton).toContainText('1 vote needed');
 
-    const rejected = await bob.question.textContent();
-    await alice.rejectButton.click();
-    await expect(bob.question).not.toHaveText(rejected);
     await alice.discardVoteButton.click();
     await expect(bob.discardVoteButton).toContainText('discard round next');
 });
 
-test('rejecting question cards can need everyone', async ({ newPlayer }) => {
-    for (const player of await startWith(newPlayer, alice => alice.rejectNeeds.selectOption('Unanimous'))) {
-        await expect(player.rejectButton).toContainText('2 votes needed');
-        await expect(player.discardVoteButton).toContainText('1 vote needed');
-    }
+test('rejecting question cards can need half the players', async ({ newPlayer }) => {
+    const [alice, bob] = await startWith(newPlayer, alice => alice.rejectNeeds.selectOption('If half the players agree'));
+    await expect(bob.rejectButton).toContainText('1 vote needed');
+
+    const rejected = await bob.question.textContent();
+    await alice.rejectButton.click();
+    await expect(bob.question).not.toHaveText(rejected);
 });
 
 test('voting to discard answer cards can need everyone', async ({ newPlayer }) => {
     const [alice, bob] = await startWith(newPlayer, alice => alice.discardNeeds.selectOption('Unanimous'));
-    await expect(bob.rejectButton).toContainText('1 vote needed');
     await expect(bob.discardVoteButton).toContainText('2 votes needed');
 
     await alice.discardVoteButton.click();

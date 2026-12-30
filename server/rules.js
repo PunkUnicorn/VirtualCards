@@ -416,7 +416,7 @@ function purgeOldGames(games, now) {
 
 // What the creator can choose in the lobby: whether players can reject questions and vote for a discard round,
 // and how many have to agree. See countVotesNeeded()
-const DEFAULT_OPTIONS = { allowReject: true, rejectNeeds: 'half', allowDiscardVote: true, discardNeeds: 'half' };
+const DEFAULT_OPTIONS = { allowReject: true, rejectNeeds: 'everyone', allowDiscardVote: true, discardNeeds: 'half' };
 
 // The rules for one set of decks and the games being played with them. Tests can pass their own `shuffle` and
 // `now` to get the same result every time.
