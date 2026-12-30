@@ -22,7 +22,7 @@ test.describe('one blank', () => {
             await expect(player.question).toBeVisible();
             await expect(player.question).not.toHaveText(rejected);
             await expect(player.round).toHaveText('Round 1');
-            await expect(player.rejectButton).toHaveText(/^\s*Reject card$/);
+            await expect(player.rejectButton).toHaveText(/^\s*Reject question card$/);
         }
         await expect(alice.hand).toHaveText(hand); // Alice has her card back
 
@@ -54,7 +54,7 @@ test.describe('one blank', () => {
         for (const player of players) {
             await expect(player.question).not.toHaveText(rejected);
             await expect(player.question).toBeVisible();
-            await expect(player.rejectButton).toHaveText(/^\s*Reject card$/);
+            await expect(player.rejectButton).toHaveText(/^\s*Reject question card$/);
             for (const name of ['Alice', 'Bob', 'Cat']) await expect(player.scoreboardRow(name)).toContainText('New card');
         }
         await expect(cat.waitingMessage).toBeHidden();
