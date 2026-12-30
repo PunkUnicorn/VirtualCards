@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const url = require('url');
 const { getDeckList } = require('./decks');
+const { decoratePage } = require('./christmas');
 
 //             _   _____
 //            | | |  __ \
@@ -205,6 +206,7 @@ function doPageFile(file, reqObj, res) {
                     if (err != null) console.log('error: ' + err);
                     if (isHtml) {
                         res.writeHead(200, {"Content-Type": "text/html"});
+                        data = decoratePage(data.toString(), new Date());
                     } else if (isCSS) {
                         res.writeHead(200, {"Content-Type": "text/css"});
                     }
