@@ -43,7 +43,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 2. Picking the last card a question needs sends `/SubmitAnswer` straight away. "Any number" questions (`questionBlankCount` of -1) are the exception, and need the Submit button. Clicking a picked card again puts it back.
 3. Clicking an answer sends `/SubmitVote`.
 4. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
-5. Players can vote for a discard round from the player list (`/VoteToDiscard`). If half of the active players have, the next round is one: `isDiscardRound` is true and no black card is used. Each player sends `/Discard` with any number of cards, or none. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished.
+5. Players can vote for a discard round from the player list (`/VoteToDiscard`). If half of the active players have, the next round is one: `isDiscardRound` is true and no black card is used. Each player sends `/Discard` with any number of cards, or none. Anyone who joins during it takes part. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished.
 
 `/Auto` is a server-sent event stream that says who did what. Pages respond by fetching `/UpdateRound` or `/Players`.
 

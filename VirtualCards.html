@@ -601,10 +601,15 @@
 
         function drawDiscardVote(gameObj, playerName) {
             var votes = gameObj.blame.discardVotes;
-            var count = votes.players.length;
+            var missing = votes.needed - votes.players.length;
             $('#txtDiscardVote').text((haveVotedToDiscard(gameObj, playerName) ? 'Cancel my discard vote' : 'Vote for a discard round')
-                + (count >= votes.needed ? ' (discard round next)' : ' (' + count + ' of ' + votes.needed + ')'));
-            $('#btnDiscardVote').toggle(!!gameObj.o.isActive && !gameObj.o.isDiscardRound);
+                + (missing <= 0 ? ' (discard round next)' :
+                    votes.players.length > 0 ? ' (' + missing + ' more needed)' :
+                    ' (' + missing + (missing == 1 ? ' vote needed)' : ' votes needed)')));
+
+            // Not from gameObj.o.isActive, which is false for someone waiting to join in with the next round
+            var me = gameObj.blame.activity[gameObj.blame.list.indexOf(playerName)];
+            $('#btnDiscardVote').toggle(!!me && me.isActive && !gameObj.o.isDiscardRound);
         }
 
         function onDiscardVote(gameObj, passName, playerName) {
@@ -700,7 +705,8 @@
 
             if (gameObj.o.game != passName) return;
             if (typeof priorRound.roundCount != 'undefined' && priorRound.roundCount != gameObj.o.roundCount) {
-                clearCardSelection(gameObj); // cards picked for the last round are not an answer to this one
+                // Cards picked for the last round are not an answer to this one. With no reply, this is only a redraw
+                if (responseText.length > 0) clearCardSelection(gameObj);
                 getRefreshed(/*closure->*/cardSelection, gameObj, passName, playerName, false, true);
                 return;
             }

@@ -623,7 +623,11 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
             setPlayerActive(gameObj, pram.playerName, false);
         }
 
-        if (!gameInfo.playerInGame) gameObj.list.push(pram.playerName);
+        if (!gameInfo.playerInGame) {
+            gameObj.list.push(pram.playerName);
+            // Nobody has to wait to join a discard round, because it has no answers or votes to miss
+            if (gameObj.round && gameObj.round.isDiscardRound) gameObj.round.players.list.push(pram.playerName);
+        }
 
         updateActivity(gameObj, pram.playerName, playerLateToJoin ? 'Paws' : 'Joined');
 

@@ -299,6 +299,17 @@ test('a discard round does not wait for a player who goes away', () => {
     assert.strictEqual(rules.setActive(bob, false).roundCount, 3);
 });
 
+test('someone who joins during a discard round takes part in it', () => {
+    const { rules } = startDiscardRound();
+    rules.discard(ann, []);
+    rules.joinGame(cat);
+    assert.deepStrictEqual(rules.getRound(cat).players.list, ['ann', 'bob', 'cat']);
+    assert.strictEqual(rules.discard(bob, []).roundCount, 2, 'Cat has not finished');
+
+    const next = rules.discard(cat, ['answer 0']);
+    assert.deepStrictEqual([next.roundCount, next.isActive], [3, true]);
+});
+
 test('a discard round with everybody away carries on when somebody comes back', () => {
     const { rules } = startDiscardRound();
     rules.setActive(ann, false);
