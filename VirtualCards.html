@@ -612,7 +612,7 @@
 
             // Not from gameObj.o.isActive, which is false for someone waiting to join in with the next round
             var me = gameObj.blame.activity[gameObj.blame.list.indexOf(playerName)];
-            $('#btnDiscardVote').toggle(!!me && me.isActive && !gameObj.o.isDiscardRound);
+            $('#btnDiscardVote').toggle(gameObj.blame.allowDiscardVote && !!me && me.isActive && !gameObj.o.isDiscardRound);
         }
 
         function onDiscardVote(gameObj, passName, playerName) {

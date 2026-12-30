@@ -46,6 +46,8 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 5. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
 6. Players can vote for a discard round from the player list (`/VoteToDiscard`). If half of the active players have, the next round is one: `isDiscardRound` is true and no black card is used or can be rejected. Each player sends `/Discard` with any number of cards, or none. Anyone who joins during it takes part. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished.
 
+The creator can turn off rejecting (step 3) and discard votes (step 6) with tick boxes in the lobby. Both are on by default. They are sent with the first `/CreateRound`, and are fixed for the rest of the game.
+
 `/Auto` is a server-sent event stream that says who did what. Pages respond by fetching `/UpdateRound` or `/Players`.
 
 ## Rules to keep

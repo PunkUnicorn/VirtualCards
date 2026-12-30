@@ -178,6 +178,12 @@
                         </div>
                     </div>
 
+                    <div data-bind='visible:isCreator() && !isStarted()' id='divGameOptions' class='card-area w3-col w3-card-16 card-area m6 w3-animate-top w3-padding'>
+                        <p class='w3-large'>Choose what players can do</p>
+                        <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowReject'> Reject question cards</label></p>
+                        <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowDiscardVote'> Vote to discard answer cards</label></p>
+                    </div>
+
                     <div data-bind='visible:isCreator() && !isStarted()' id='divCustomCards' class='card-area w3-col w3-card-16 card-area m6 w3-animate-top w3-padding'>
                         <p class='w3-large'>Add your own cards, if you like</p>
                         <p class='w3-small'>One card per line. They are only for this game, and come up early on.</p>
@@ -291,6 +297,8 @@
                 isStarted: ko.observable(false),
                 takenGame: ko.observable(''), // set when a new game's name is already in use
                 selectedDecks: ko.observableArray([]),
+                allowReject: ko.observable(true),
+                allowDiscardVote: ko.observable(true),
                 customQuestions: ko.observable(''),
                 customAnswers: ko.observable(''),
                 customCardsProblem: ko.observable(''),
@@ -511,7 +519,9 @@
                     if (!viewModel.isStarted() && !await sendCustomCards()) return;
 
                     const query = gameQuery(viewModel.game()) + '&Current=0';
-                    await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam());
+                    await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam()
+                        + '&AllowReject=' + viewModel.allowReject()
+                        + '&AllowDiscardVote=' + viewModel.allowDiscardVote());
                     // This calls the waiting players in, so there has to be a round for them first
                     await cardApi.get('/NextRound' + query);
                 }

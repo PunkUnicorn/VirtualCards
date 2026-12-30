@@ -568,3 +568,29 @@ test('a card given back when its question is rejected is not also dealt from a r
     answerWithFirstCard(rules, bob);
     assert.ok(!rules.getRound(bob).heldCards.includes('answer 0'), 'Ann may still get this back');
 });
+
+test('the creator can turn off rejecting questions and voting to discard, separately', () => {
+    const start = options => {
+        const { rules } = rulesWith();
+        rules.createGame(ann);
+        [ann, bob].forEach(player => rules.joinGame(player));
+        // Only the creator's choice counts, even if someone else asks for the first round
+        rules.createRound(bob, 0, 'Test', { allowReject: false, allowDiscardVote: false });
+        const round = rules.createRound(ann, 0, 'Test', options);
+        rules.createRound(bob, 0, 'Test', { allowReject: false, allowDiscardVote: false });
+        return {
+            rejectShown: round.rejection.allowed,
+            rejectWorks: rules.rejectQuestion(ann, round.questionNumber) !== null,
+            voteShown: rules.getPlayers('friday').allowDiscardVote,
+            voteWorks: rules.voteToDiscard(ann, true) !== null,
+            discardRoundNext: finishRound(rules, 1, [ann, bob]).isDiscardRound
+        };
+    };
+    const expected = (reject, vote) =>
+        ({ rejectShown: reject, rejectWorks: reject, voteShown: vote, voteWorks: vote, discardRoundNext: vote });
+
+    assert.deepStrictEqual(start(), expected(true, true));
+    assert.deepStrictEqual(start({ allowReject: false }), expected(false, true));
+    assert.deepStrictEqual(start({ allowDiscardVote: false }), expected(true, false));
+    assert.deepStrictEqual(start({ allowReject: false, allowDiscardVote: false }), expected(false, false));
+});

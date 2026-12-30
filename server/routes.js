@@ -321,7 +321,12 @@ function createRequestHandler({ allCards, rules, live }) {
         var pram = preamble(reqObj);
         if (!pram.isOk) return res.end();
 
-        var round = rules.createRound(pram, getCurrent(reqObj), reqObj.query.Decks);
+        // The creator's tick boxes in the lobby. On unless turned off
+        var options = {
+            allowReject: reqObj.query.AllowReject !== 'false',
+            allowDiscardVote: reqObj.query.AllowDiscardVote !== 'false'
+        };
+        var round = rules.createRound(pram, getCurrent(reqObj), reqObj.query.Decks, options);
         if (round) sendJson(res, round);
         else sendText(res, 'why are you doing that dave');
     }
