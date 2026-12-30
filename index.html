@@ -30,6 +30,7 @@
                         if (dataObj.player == viewModel.creator()) {
                             switch (dataObj.lastActivity) {
                                 case 'Next':
+                                    viewModel.isStarted(true); // so that the Back button can return here
                                     playRound();
                                     break;
                             }
@@ -74,6 +75,16 @@
                     }
                 }, 0, playerName);
             }
+
+            // Browsers can keep a page in memory after it is left, with its connection open. Only six are allowed to
+            // each site, so a few of those would stop every other request, including the one for the cards
+            window.addEventListener('pagehide', function() {
+                if (autoUpdateSource) autoUpdateSource.close();
+                autoUpdateSource = null;
+            });
+            window.addEventListener('pageshow', function(event) { // the Back button
+                if (event.persisted && viewModel.isJoined()) initAutoRefreshPush(playerName);
+            });
 
         </script>
         <script type='text/javascript' src='javascripts/knockout-3-4-0.js'></script>
@@ -283,7 +294,7 @@
                     <audio class='set-volume' id='sndCan1' preload="auto" volume='0.4'>
                         <source src='sounds/multimedia_button_click_022.mp3' type='audio/mpeg'><!-- multimedia_percussive_element.mp3 -->
                     </audio>                        
-                    <audio id='sndWhistle' volume='0.4' controls>
+                    <audio id='sndWhistle' preload="auto" volume='0.4' controls>
                         <source src='sounds/multimedia_rollover_019.mp3' type='audio/mpeg'>
                     </audio>                 
                 </div>
@@ -531,13 +542,29 @@
 
             };
 
-            function playRound() {
-                if (soundOn) $("#sndWhistle").trigger('play');
-                
-                setTimeout(function() {
-                    var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
-                    window.document.location = playRoundLocation;
-                }, 1000);
+            function pause(milliseconds) {
+                return new Promise(resolve => setTimeout(resolve, milliseconds));
+            }
+
+            // Leaving the page cuts the whistle off, so this resolves once all of it has been heard, and a moment more.
+            // Doesn't wait if there is nothing to hear
+            async function playStartingWhistle() {
+                if (!soundOn) return;
+                const enjoyTheWhistle = 3000; // the sound lasts 2.5 seconds
+                try {
+                    await document.getElementById('sndWhistle').play(); // until it starts
+                    await pause(enjoyTheWhistle);
+                } catch (err) {
+                    console.log('no whistle:', err); // the browser can refuse to play sounds
+                }
+            }
+
+            async function playRound() {
+                const longestWait = 4000; // in case the sound is slow to arrive
+                await Promise.race([playStartingWhistle(), pause(longestWait)]);
+
+                var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
+                window.document.location = playRoundLocation;
             };
 
             async function onClickStart() {

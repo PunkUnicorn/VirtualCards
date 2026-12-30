@@ -163,3 +163,24 @@ test('a game that was created but could not be joined can be tried again', async
     await created;
     await expect(alice.scoreboardRow('Alice')).toBeVisible();
 });
+
+test('everyone hears the starting whistle before the table opens', async ({ newPlayer }) => {
+    const alice = await newPlayer('Alice');
+    const bob = await newPlayer('Bob');
+    for (const player of [alice, bob]) {
+        await player.page.addInitScript(() => addEventListener('pagehide', () => {
+            sessionStorage.secondsHeard = document.getElementById('sndWhistle').currentTime;
+        }));
+    }
+
+    const inviteLink = await alice.createGame('Friday night');
+    await bob.joinGame(inviteLink);
+    await expect(alice.scoreboardRow('Bob')).toBeVisible();
+    await alice.startButton.click();
+
+    for (const player of [alice, bob]) {
+        await expect(player.hand).toHaveCount(10);
+        // All of it is 2.5 seconds
+        expect(Number(await player.page.evaluate(() => sessionStorage.secondsHeard))).toBeGreaterThan(2.4);
+    }
+});
