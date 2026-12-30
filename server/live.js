@@ -14,7 +14,7 @@ function removeConnection(playerName, res) {
 }
 
 // simple route to register the clients
-function addClientConnection(playerName, res, req) {
+function addClientConnection(playerName, res, req, onClose = () => {}) {
     // set timeout as high as possible
     const fiveMINS = 5 * 60 * 1000;
     req.socket.setTimeout(fiveMINS);
@@ -32,7 +32,10 @@ function addClientConnection(playerName, res, req) {
     console.log('AUTO adding player ', playerName);
 
     // When the browser window is closed, remove this connection only
-    req.on("close", function() { removeConnection(playerName, res); });
+    req.on("close", function() {
+        removeConnection(playerName, res);
+        onClose();
+    });
 };
 
 // Stops live updates to every page this player has open
@@ -55,4 +58,9 @@ function broadcastChange(playerActivity, playerName) {
 
 }
 
-module.exports = { addClientConnection, takeClientConnection, broadcastChange };
+// Every game page answers this with /StillHere. See presence.js
+function askWhoIsThere() {
+    openConnections.forEach((name, res) => res.write('event:areYouThere\ndata:?\n\n'));
+}
+
+module.exports = { askWhoIsThere, addClientConnection, takeClientConnection, broadcastChange };

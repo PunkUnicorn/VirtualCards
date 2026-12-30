@@ -103,6 +103,7 @@
                         }
                     } else {
                         switch (dataObj.lastActivity) {
+                            case 'Back': // the page was closed or offline, and is not now
                             case 'Away': // have been forced 'away'
                                 triggerRefresh = true;
                                 break;
@@ -129,6 +130,19 @@
                                 + '&Active=' + JSON.stringify(true) );
 
                         autoUpdateSource.addEventListener('message', onMessage, false);
+
+                        // The server stops waiting for a player whose page doesn't answer
+                        autoUpdateSource.addEventListener('areYouThere', function() {
+                            fetch('/StillHere?Game=' + encodeURIComponent( passName )
+                                + '&Player=' + encodeURIComponent( playerName ), { cache: 'no-store' }).catch(function() {});
+                        }, false);
+
+                        // After losing the connection, catch up with what was missed
+                        var hasConnected = false;
+                        autoUpdateSource.addEventListener('open', function() {
+                            if (hasConnected && autoOn) getRefreshed(cardSelection, gameObj, passName, playerName, true);
+                            hasConnected = true;
+                        }, false);
                     }
                 }, 0, passName, playerName);
             }
@@ -269,6 +283,14 @@
                     <div id='divAnswersArea' class='w3-padding-16'>
                         <div id='txtAnswers' class ='w3-medium'><div> </div></div>
                         <br />
+                    </div>
+                    <div id='carryOnNotice' class='reject-notice' style='display:none'>
+                        <span class='fa fa-hourglass-o w3-xlarge'></span>
+                        <div class='reject-notice-text'>
+                            <div id='txtCarryOn'></div>
+                            <div class='w3-small'>They can come back at any time</div>
+                        </div>
+                        <button id='btnCarryOn' class='w3-btn w3-white w3-small' onclick='onCarryOn(gameObj, passName, playerName)'>Carry on without them</button>
                     </div>
                     <div id='QuestionsAndAnswersBottom'></div>
                     <div class='w3-padding-tiny'>
@@ -747,6 +769,7 @@
                     priorRound.roundCount = gameObj.o.roundCount;
                     priorRound.questionNumber = gameObj.o.questionNumber;
                     priorRound.haveSubmitted = gameObj.o.haveSubmitted;
+                    priorRound.canVoteYet = gameObj.o.canVoteYet;
                     priorRound.haveVoted = gameObj.o.haveVoted;
                     priorRound.haveScores = gameObj.o.haveScores;
                     priorRound.readyForNextRound = gameObj.o.readyForNextRound;
@@ -791,10 +814,13 @@
                 $('#btnNextRound').show();
             }
 
+            if (gameObj.o.isReturning) $('#txtPleaseWaitForNextRound').show();
+
             var isPaused = (gameObj.o.isActive ? false : true);
 
-            var showMsg = !isJoinedPlayerNotInRound && isPaused;
+            var showMsg = !isJoinedPlayerNotInRound && isPaused && !gameObj.o.isReturning;
             $('#notPlayingConfirm').toggle(showMsg);
+            drawHoldUp(gameObj);
 
             drawReject(gameObj);
 
@@ -838,6 +864,8 @@
 
                 var needToSeeOwnSubmission = (gameObj.o.haveSubmitted && gameObj.o.haveSubmitted != priorRound.haveSubmitted);
                 var needToSeeNewAnswer = (gameObj.o.answerCount != priorRound.answerCount);
+                // Without a new answer, if the last player being waited for went away
+                var needToSeeVoteButtons = (gameObj.o.canVoteYet && !priorRound.canVoteYet);
                 var needToSeeScores = (gameObj.o.haveScores && gameObj.o.haveScores != priorRound.haveScores);
                 var needToSeeOwnVote = (gameObj.o.haveVoted && gameObj.o.haveVoted != priorRound.haveVoted);
                 var itsBlankRenderItAnyway = $('#txtAnswers').text().trim().length == 0;
@@ -845,7 +873,7 @@
                 var myIndex = gameObj.o.players.list.indexOf(playerName);
                 var waitingAroundLikeLemonForNextRound = (myIndex == -1 || gameObj.o.haveScores && gameObj.o.players.readyForNextRound[myIndex] && !gameObj.o.readyForNextRound);
 
-                if (itsBlankRenderItAnyway || needToSeeOwnSubmission ||  needToSeeOwnVote || needToSeeNewAnswer || needToSeeScores || waitingAroundLikeLemonForNextRound) {
+                if (itsBlankRenderItAnyway || needToSeeOwnSubmission ||  needToSeeOwnVote || needToSeeNewAnswer || needToSeeVoteButtons || needToSeeScores || waitingAroundLikeLemonForNextRound) {
                     var submittedStr = '';
 
                     var shuffle = function(me){
@@ -923,7 +951,7 @@
                 }   
 
                 if (gameObj.o.haveScores) {
-                    $('#btnNextRound').show();
+                    $('#btnNextRound').toggle(!gameObj.o.isReturning);
                     putQuestoinsInView('btnNextRound');
                 }
 
@@ -957,6 +985,32 @@
             }, 0, gameObj, priorRound, playerName, isVoteSelectedOnUi);
 
         };
+
+        // Offers to carry on without players who are holding everyone up, once nothing has happened for a while
+        var showHoldUpTimer = null;
+        function drawHoldUp(gameObj) {
+            var holdUp = gameObj.o.holdUp;
+            clearTimeout(showHoldUpTimer);
+            $('#carryOnNotice').toggle(!!holdUp && holdUp.showIn == 0);
+            if (!holdUp) return;
+
+            var names = holdUp.players.map(function(name) { return name.split('_')[0]; });
+            $('#txtCarryOn').text('Still waiting for ' + names.join(', ').replace(/, ([^,]*)$/, ' and $1'));
+            if (holdUp.showIn > 0) showHoldUpTimer = setTimeout(function() { $('#carryOnNotice').show(); }, holdUp.showIn);
+        }
+
+        function onCarryOn(gameObj, passName, playerName) {
+            if (!gameObj.o.holdUp) return;
+            if (soundOn) setTimeout(function() { if (soundOn) $("#sndClank").trigger('stop').trigger('play'); }, 0);
+
+            var onSuccess = function(cardSelection, gameObj, passName, playerName) {
+                getRefreshed(cardSelection, gameObj, passName, playerName, true);
+            };
+            cardApi.sendSomething(cardSelection, '/CarryOn?Game=' + encodeURIComponent( passName )
+                + '&Player=' + encodeURIComponent( playerName )
+                + '&Step=' + encodeURIComponent( gameObj.o.holdUp.step )
+                + '&Without=' + encodeURIComponent( JSON.stringify(gameObj.o.holdUp.players) ), function() {}, onSuccess, gameObj, passName, playerName);
+        }
 
         // The button stays after an answer, so that those who answered first can still agree to a new card
         function drawReject(gameObj) {

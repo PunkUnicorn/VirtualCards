@@ -15,10 +15,10 @@ const as = player => 'Game=friday&Player=' + player;
 const asJson = async reply => JSON.parse((await reply).body);
 
 // A server whose decks hold only this question, and 60 answers each
-function startServerAsking(t, question) {
+function startServerAsking(t, question, env = {}) {
     return startServer(t, {
         args: ['-r', path.join(__dirname, 'support/fixture-decks.js')],
-        env: { TEST_QUESTIONS: JSON.stringify(Array(10).fill(question)) }
+        env: { TEST_QUESTIONS: JSON.stringify(Array(10).fill(question)), ...env }
     });
 }
 
@@ -97,6 +97,8 @@ test('the round as a player sees it', async t => {
         haveVoted: false,
         votedFor: null,
         isActive: true,
+        isReturning: false,
+        holdUp: null,
         haveScores: false,
         scores: [],
         readyForNextRound: false
@@ -283,4 +285,36 @@ test('/CustomCards replies, including to bad input', async t => {
     const round = await asJson(get(port, '/CreateRound?Current=0&Decks=CaHUkMain&' + as(ANN)));
     assert.ok(round.heldCards.includes('café ☕') && round.heldCards.includes('crisps'), String(round.heldCards));
     assert.strictEqual((await send(ANN, cards)).body, '');
+});
+
+test('a page that asks for live updates has to keep answering, or its player is away', async t => {
+    const port = await startServerAsking(t, 'I like ______.', { SECONDS_UNTIL_AWAY: '1' });
+    for (const route of ['/CreateGame', '/JoinGame']) await get(port, route + '?' + as(ANN));
+    await get(port, '/JoinGame?' + as(BOB)); // Bob never opens the game page
+    await get(port, '/CreateRound?Current=0&Decks=CaHUkMain&' + as(ANN));
+
+    // Like a page that has lost its signal: still connected as far as the server can tell
+    const req = http.get({ host: '127.0.0.1', port, path: '/Auto?Active=true&' + as(ANN), agent: false }, res => res.resume());
+    req.on('error', () => {});
+    t.after(() => req.destroy());
+
+    const isActive = async () => (await asJson(get(port, '/Players?' + as(ANN)))).activity.map(player => player.isActive);
+    for (let i = 0; i < 10; i++) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+        assert.strictEqual((await get(port, '/StillHere?' + as(ANN))).body, '');
+    }
+    assert.deepStrictEqual(await isActive(), [true, false]);
+
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    assert.deepStrictEqual(await isActive(), [false, false]);
+    await get(port, '/StillHere?' + as(ANN));
+    assert.deepStrictEqual(await isActive(), [true, false]);
+});
+
+test('/StillHere and /CarryOn reply to bad input', async t => {
+    const { port } = await startGame(t);
+    for (const request of ['/StillHere', '/StillHere?' + as(CAT), '/CarryOn', '/CarryOn?' + as(ANN), '/CarryOn?' + as(CAT),
+        '/CarryOn?Step=1-1-answer&Without=nonsense&' + as(ANN), '/CarryOn?Step=1-1-answer&Without=[null]&' + as(ANN)]) {
+        assert.deepStrictEqual(await get(port, request), { status: 200, type: undefined, body: '' }, request);
+    }
 });

@@ -651,3 +651,130 @@ test('the creator can turn off rejecting questions and voting to discard, separa
     assert.deepStrictEqual(start({ allowDiscardVote: false }), expected(true, false));
     assert.deepStrictEqual(start({ allowReject: false, allowDiscardVote: false }), expected(false, false));
 });
+
+// Ann, Bob and Cat, in round 2
+function startGameOfThree(options) {
+    const game = startGame(options);
+    game.rules.joinGame(cat);
+    finishRound(game.rules, 1, [ann, bob]);
+    return game;
+}
+
+test('someone leaving after they answered does not open voting before everyone else has answered', () => {
+    const { rules } = startGameOfThree();
+    answerWithFirstCard(rules, ann);
+    answerWithFirstCard(rules, bob);
+    rules.playerLeft(ann);
+    assert.strictEqual(rules.getRound(bob).canVoteYet, false);
+    assert.strictEqual(answerWithFirstCard(rules, cat).canVoteYet, true);
+});
+
+test('the next round starts when the only player not ready for it goes away', () => {
+    const { rules } = startGameOfThree();
+    for (const player of [ann, bob, cat]) answerWithFirstCard(rules, player);
+    for (const player of [ann, bob, cat]) rules.submitVote(player, 0);
+    for (const player of [ann, bob]) rules.readyForNextRound(player, 2);
+    assert.strictEqual(rules.createRound(ann, 2), null);
+
+    rules.setActive(cat, false);
+    assert.strictEqual(rules.getRound(ann).roundCount, 3);
+});
+
+test('opening the page again brings back only those who are away because they left it', () => {
+    const { rules, activity } = startGameOfThree();
+    rules.playerLeft(ann);
+    rules.setActive(bob, false);
+    assert.deepStrictEqual([ann, bob].map(player => rules.getRound(player).isActive), [false, false]);
+
+    rules.playerSeen(ann);
+    rules.playerSeen(bob);
+    assert.deepStrictEqual([ann, bob].map(player => rules.getRound(player).isActive), [true, false]);
+    assert.strictEqual(activity.at(-1), 'ann Back');
+
+    // Someone who chose to be away and then leaves still has to choose to come back
+    rules.playerLeft(bob);
+    rules.playerSeen(bob);
+    assert.strictEqual(rules.getRound(bob).isActive, false);
+});
+
+test('someone who comes back before any votes can still answer', () => {
+    const { rules } = startGameOfThree();
+    rules.playerLeft(cat);
+    answerWithFirstCard(rules, ann);
+    assert.strictEqual(answerWithFirstCard(rules, bob).canVoteYet, true);
+
+    rules.playerSeen(cat);
+    assert.strictEqual(rules.getRound(ann).canVoteYet, false);
+    assert.strictEqual(answerWithFirstCard(rules, cat).canVoteYet, true);
+});
+
+test('someone who comes back after the votes began joins in with the next round', () => {
+    const { rules } = startGameOfThree();
+    rules.playerLeft(cat);
+    for (const player of [ann, bob]) answerWithFirstCard(rules, player);
+    rules.submitVote(ann, 1);
+    rules.playerSeen(cat);
+    const cats = rules.getRound(cat);
+    assert.deepStrictEqual([cats.isActive, cats.isReturning], [false, true]);
+    assert.strictEqual(rules.getRound(bob).canVoteYet, true, 'voting carries on');
+
+    rules.submitVote(bob, 0);
+    assert.strictEqual(rules.setActive(cat, true).isReturning, true, 'asking makes no difference');
+    assert.strictEqual(rules.getRound(ann).haveScores, true, 'the scores stay');
+
+    for (const player of [ann, bob]) rules.readyForNextRound(player, 2);
+    rules.createRound(ann, 2);
+    const next = rules.getRound(cat);
+    assert.deepStrictEqual([next.roundCount, next.isActive, next.isReturning], [3, true, false]);
+});
+
+test('someone waiting to join in plays now if everybody else leaves', () => {
+    const { rules } = startGameOfThree();
+    rules.playerLeft(cat);
+    for (const player of [ann, bob]) answerWithFirstCard(rules, player);
+    rules.submitVote(ann, 1);
+    rules.playerSeen(cat);
+    rules.playerLeft(ann);
+    rules.playerLeft(bob);
+    assert.strictEqual(rules.getRound(cat).isActive, true);
+});
+
+test('those waiting can carry on without a player, once at least half of them are waiting', () => {
+    const clock = { time: 1000 };
+    const { rules } = startGameOfThree({ clock });
+    const holdUp = player => rules.getRound(player).holdUp;
+    answerWithFirstCard(rules, ann);
+    assert.strictEqual(holdUp(ann), null, 'two of the three are still choosing');
+
+    clock.time += 5000;
+    answerWithFirstCard(rules, bob);
+    const { step, ...rest } = holdUp(ann);
+    assert.deepStrictEqual(rest, { players: ['cat'], showIn: 30000 });
+    assert.strictEqual(holdUp(cat), null, 'it is Cat they are waiting for');
+    clock.time += 30000;
+    assert.strictEqual(holdUp(bob).showIn, 0);
+
+    assert.strictEqual(rules.carryOnWithout(cat, step, ['cat']), null);
+    assert.strictEqual(rules.carryOnWithout(ann, 'an earlier step', ['cat']), null);
+    assert.strictEqual(rules.carryOnWithout(ann, step, ['bob']), null, 'Bob has answered');
+    assert.strictEqual(rules.carryOnWithout(ann, step, ['bob', 'cat']).canVoteYet, true);
+    assert.deepStrictEqual([bob, cat].map(player => rules.getRound(player).isActive), [true, false]);
+
+    // Cat's page is still open, so answering for it does not bring them back
+    rules.playerSeen(cat);
+    assert.strictEqual(rules.getRound(cat).isActive, false);
+});
+
+test('those waiting can carry on without someone at each stage of a round', () => {
+    const { rules } = startGameOfThree();
+    const waitingFor = () => (rules.getRound(ann).holdUp || { players: [] }).players;
+    for (const player of [ann, bob, cat]) answerWithFirstCard(rules, player);
+    assert.deepStrictEqual(waitingFor(), []);
+    for (const player of [ann, bob]) rules.submitVote(player, 0);
+    assert.deepStrictEqual(waitingFor(), ['cat']);
+    rules.submitVote(cat, 0);
+    assert.deepStrictEqual(waitingFor(), []);
+    for (const player of [ann, bob]) rules.readyForNextRound(player, 2);
+    assert.deepStrictEqual(waitingFor(), ['cat']);
+    assert.strictEqual(rules.carryOnWithout(ann, rules.getRound(ann).holdUp.step, ['cat']).roundCount, 3);
+});

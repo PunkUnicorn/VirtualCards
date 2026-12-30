@@ -321,11 +321,54 @@ function isDiscardRoundNext(gameObj) {
     return votes.players.length >= votes.needed && gameObj.blackCardIndex < gameObj.blackCards.length;
 }
 
-// Voting opens when this is true
+// The active players in this round. Not anyone who joined since it started
+function getActiveInRound(gameObj) {
+    return gameObj.round.players.list.filter(player => isPlayerActive(gameObj, player));
+}
+
+function hasAnswered(gameObj, playerName) {
+    var cards = gameObj.round.players.submitted[gameObj.list.indexOf(playerName)];
+    return cards != null && cards.length > 0;
+}
+
+// Voting opens when this is true. The answers of anyone who has gone away since are still voted on, but do not
+// stand in for the answers of those still playing
 function hasEveryoneAnswered(gameObj) {
-    var players = gameObj.round.players;
-    var answers = players.submitted.filter(cards => cards != null && cards.length > 0);
-    return answers.length >= players.list.filter(player => isPlayerActive(gameObj, player)).length;
+    return getActiveInRound(gameObj).every(player => hasAnswered(gameObj, player));
+}
+
+// What the round is waiting for, and which active players have not done it yet.
+// `step` changes whenever the wait is for something else
+function getHoldUp(gameObj) {
+    var round = gameObj.round;
+    var active = getActiveInRound(gameObj);
+    var name, isDone;
+    if (round.isDiscardRound) {
+        name = 'discard';
+        isDone = player => round.finishedDiscarding.includes(player);
+    } else if (!hasEveryoneAnswered(gameObj)) {
+        name = 'answer';
+        isDone = player => hasAnswered(gameObj, player);
+    } else if (!active.every(player => gameObj.votes.has(player))) {
+        name = 'vote';
+        isDone = player => gameObj.votes.has(player);
+    } else {
+        name = 'next';
+        isDone = player => gameObj.readyForNextRound.has(player);
+    }
+    return {
+        step: [round.roundCount, round.questionNumber, name].join('-'),
+        activeCount: active.length,
+        players: active.filter(player => !isDone(player))
+    };
+}
+
+// The players that this one can choose to carry on without, or none. Only someone who is waiting can choose, and
+// only once at least half of the players are, so that the first to finish can't hurry everyone else
+function getCanCarryOnWithout(gameObj, playerName) {
+    var holdUp = getHoldUp(gameObj);
+    var isWaiting = getActiveInRound(gameObj).includes(playerName) && !holdUp.players.includes(playerName);
+    return isWaiting && holdUp.players.length * 2 <= holdUp.activeCount ? holdUp.players : [];
 }
 
 // The active players who want a different question, and how many it takes. This includes anyone who joined
@@ -423,10 +466,12 @@ const DEFAULT_OPTIONS = { allowReject: true, rejectNeeds: 'everyone', allowDisca
 //
 //   allCards         from loadAllDecks()
 //   broadcastChange  called with (playerActivity, playerName) whenever a player does something
+//   carryOnAfter     how long, in milliseconds, nothing has to happen before those waiting can carry on without
+//                    the players they are waiting for
 //
 // In the functions returned, `pram` is { game, playerName }. The ones that return the round return it as that
 // player sees it, or null if they can't do that.
-function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = Date.now }) {
+function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuffle = shuffleArray, now = Date.now }) {
     const games = []; // null where an old game was purged, so that other positions do not move
 
     // A game's own cards are numbered from where the shared decks end, and are never added to the shared decks
@@ -569,6 +614,15 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.whiteCards = shuffleInCustomCards(gameObj, WHITE, gameObj.whiteCards, gameObj.list.length * TENCARDS);
     };
 
+    // For the "Carry on without them" button. `showIn` is how many milliseconds to wait before showing it
+    function describeHoldUp(gameObj, playerName) {
+        var players = getCanCarryOnWithout(gameObj, playerName);
+        if (players.length == 0) return null;
+        var times = gameObj.round.players.list.map(player => gameObj.playerActivity.get(player).lastActivityOn);
+        var lastChange = Math.max(gameObj.round.createdOn, ...times);
+        return { step: getHoldUp(gameObj).step, players, showIn: Math.max(0, lastChange + carryOnAfter - now()) };
+    }
+
     function cloneRound(games, gameInfo, pram) {
         var cloneOfRound = JSON.parse( JSON.stringify(games[gameInfo.index].round) );
         var check = canDoNextRoundCheck(games[gameInfo.index], games[gameInfo.index].roundCount);
@@ -600,6 +654,9 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         cloneOfRound.rejection = countRejections(games[gameInfo.index]);
         cloneOfRound.rejection.allowed = canRejectQuestion(games[gameInfo.index], pram.playerName);
         cloneOfRound.rejection.haveRejected = games[gameInfo.index].rejectedBy.has(pram.playerName);
+
+        cloneOfRound.isReturning = games[gameInfo.index].returning.has(pram.playerName);
+        cloneOfRound.holdUp = describeHoldUp(games[gameInfo.index], pram.playerName);
 
         cloneOfRound.haveVoted = false;
         cloneOfRound.haveVoted = games[gameInfo.index].votes.has( playerName );
@@ -758,6 +815,9 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.readyForNextRound = new hashmap.HashMap();
         gameObj.playerActivity = new hashmap.HashMap();
         gameObj.discardVotes = new Set(); // names of the players who want a discard round
+        // Players who are away. The rest of those away chose to be, or somebody chose for them, and come back with a click
+        gameObj.leftPage = new Set(); // away because they left the page, so opening it again brings them back
+        gameObj.returning = new Set(); // back, but too late for this round, so they join in with the next one
         games.push(gameObj);
         return gameObj;
     }
@@ -831,6 +891,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.votes.clear();
         gameObj.readyForNextRound.clear();
         gameObj.round = roundObj;
+        bringBackReturning(gameObj);
         if (isDiscardRound) askForDiscards(gameObj);
         else drawQuestion(games, gameInfo);
         return true;
@@ -913,7 +974,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameObj = games[gameInfo.index];
         if (!gameObj.round.isDiscardRound) return;
 
-        var active = gameObj.round.players.list.filter(player => isPlayerActive(gameObj, player));
+        var active = getActiveInRound(gameObj);
         if (active.length == 0) return; // carries on when somebody comes back
         if (active.every(player => gameObj.round.finishedDiscarding.includes(player))) startRound(games, gameInfo, false);
     }
@@ -967,17 +1028,94 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         return cloneRound(games, gameInfo, pram);
     }
 
+    function bringBackReturning(gameObj) {
+        gameObj.returning.forEach(player => setPlayerActive(gameObj, player, true));
+        gameObj.returning.clear();
+    }
+
+    // Whether everyone else would have to go back a step for this player, who is away: from voting to answering
+    // when somebody has already voted, or from the scores to voting
+    function isTooLateForRound(gameObj, playerName) {
+        var active = getActiveInRound(gameObj);
+        if (gameObj.round.isDiscardRound || active.length == 0) return false;
+        if (!gameObj.round.players.list.includes(playerName)) return false; // nobody waits for them anyway
+        if (!hasAnswered(gameObj, playerName)) return gameObj.votes.count() > 0;
+        return !gameObj.votes.has(playerName) && active.every(player => gameObj.votes.has(player));
+    }
+
+    function comeBack(gameObj, playerName) {
+        gameObj.leftPage.delete(playerName);
+        if (!isPlayerActive(gameObj, playerName)) {
+            if (isTooLateForRound(gameObj, playerName)) gameObj.returning.add(playerName);
+            else setPlayerActive(gameObj, playerName, true);
+        }
+        updateActivity(gameObj, playerName, 'Back');
+    }
+
+    // Stops waiting for these players, and carries on with whatever was only waiting for them
+    function goAway(games, gameInfo, players) {
+        var gameObj = games[gameInfo.index];
+        for (const player of players) {
+            gameObj.returning.delete(player);
+            setPlayerActive(gameObj, player, false);
+        }
+        // With nobody left to finish the round, there is nothing for those who are back to wait for
+        if (getActiveInRound(gameObj).length == 0) bringBackReturning(gameObj);
+
+        if (gameObj.round.isDiscardRound) endDiscardRound(games, gameInfo);
+        else startRoundIfReady(games, gameInfo);
+        for (const player of players) updateActivity(gameObj, player, 'Away');
+        // With fewer to count, those who have rejected the question may now be enough
+        if (gameObj.list.some(player => canRejectQuestion(gameObj, player))) replaceRejectedQuestion(games, gameInfo);
+    }
+
+    // Usually the last player to press Next Round starts it, but they may be the one who has gone
+    function startRoundIfReady(games, gameInfo) {
+        var gameObj = games[gameInfo.index];
+        if (getActiveInRound(gameObj).length == 0) return;
+        if (!canDoNextRoundCheck(gameObj, gameObj.roundCount).waitForPriorRound) startRound(games, gameInfo, false);
+    }
+
+    // Their page has closed, or stopped answering
+    function playerLeft(pram) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return;
+        var gameObj = games[gameInfo.index];
+        var isBack = gameObj.returning.has(pram.playerName);
+        if (!isBack && !isPlayerActive(gameObj, pram.playerName)) return; // away already
+
+        gameObj.leftPage.add(pram.playerName);
+        goAway(games, gameInfo, [pram.playerName]);
+    }
+
+    // Their page is open. Only brings back those who are away because it was not
+    function playerSeen(pram) {
+        var gameInfo = findRound(pram);
+        if (gameInfo && games[gameInfo.index].leftPage.has(pram.playerName)) comeBack(games[gameInfo.index], pram.playerName);
+    }
+
+    // Stops waiting for `players`, those of them who are still holding everyone up. `step` is what the player asking
+    // was waiting for, so that a late click does nothing
+    function carryOnWithout(pram, step, players) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+        if (step !== getHoldUp(gameObj).step) return null;
+
+        var without = getCanCarryOnWithout(gameObj, pram.playerName).filter(player => players.includes(player));
+        if (without.length == 0) return null;
+        goAway(games, gameInfo, without);
+        return cloneRound(games, gameInfo, pram);
+    }
+
     // Nobody waits for a player who is not active
     function setActive(pram, active) {
         var gameInfo = findRound(pram);
         if (!gameInfo) return null;
         var gameObj = games[gameInfo.index];
 
-        if (!setPlayerActive(gameObj, pram.playerName, active)) return null;
-        endDiscardRound(games, gameInfo); // they may have been the last one to finish
-        updateActivity(gameObj, pram.playerName, active ? 'Back' : 'Away');
-        // With one fewer to count, those who have rejected the question may now be enough
-        if (gameObj.list.some(player => canRejectQuestion(gameObj, player))) replaceRejectedQuestion(games, gameInfo);
+        if (active) comeBack(gameObj, pram.playerName);
+        else goAway(games, gameInfo, [pram.playerName]);
         return cloneRound(games, gameInfo, pram);
     }
 
@@ -1011,7 +1149,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
     return {
         joinGame, createGame, setCustomCards, createRound, getRound, submitAnswer, rejectQuestion, discard, voteToDiscard, submitVote, readyForNextRound,
-        setActive, isInGame, hasStarted, findGame, getPlayers, getGameNames,
+        setActive, playerLeft, playerSeen, carryOnWithout, isInGame, hasStarted, findGame, getPlayers, getGameNames,
         purgeOldGames: () => purgeOldGames(games, now())
     };
 }
