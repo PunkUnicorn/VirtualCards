@@ -74,4 +74,25 @@ test.describe('two blanks', () => {
         const cards = await alice.pickCards(2);
         await expect(alice.answerWith(cards[0])).toHaveText(new RegExp(cards.join('.*')));
     });
+
+    test('cards picked early in a round stay picked when a late reply arrives', async ({ startGame }) => {
+        const { alice, bob } = await startGame();
+        for (const player of [alice, bob]) await player.pickCards(2);
+        await expect(bob.voteButtons).toHaveCount(2);
+        for (const player of [alice, bob]) await player.voteButtons.first().click();
+
+        const release = await hold(bob, '/CreateRound');
+        await bob.nextRoundButton.click();
+        await expect(alice.scoreboardRow('Bob')).toContainText('Next');
+        await alice.nextRoundButton.click();
+        await expect(bob.round).toHaveText('Round 2');
+        await expect(bob.question).toBeVisible();
+
+        const [card] = await bob.pickCards(1);
+        await expect(bob.question).toContainText(card);
+        const refreshed = bob.page.waitForResponse(response => new URL(response.url()).pathname === '/UpdateRound');
+        release();
+        await refreshed;
+        await expect(bob.question).toContainText(card);
+    });
 });

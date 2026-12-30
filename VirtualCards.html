@@ -674,7 +674,8 @@
             if (gameObj.o.game != passName) return;
 
             // Cards picked for a question that has been rejected are not an answer to the next one
-            if (priorRound.questionNumber != gameObj.o.questionNumber) {
+            // (the earlier question is unknown on the first draw, and when redrawing without asking the server)
+            if (typeof priorRound.questionNumber != 'undefined' && priorRound.questionNumber != gameObj.o.questionNumber) {
                 if (cardSelection.length > 0) onClickResetSelection(null, gameObj, passName, playerName);
                 $('#divQuestionArea').removeClass('card-spin'); // so that drawRound() spins the new question
             }
