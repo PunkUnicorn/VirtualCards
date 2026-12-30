@@ -26,6 +26,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 | `server/rules.js` | The game rules. No requests or files here, so they can be tested by calling them |
 | `server/routes.js` | One function per route (listed in `handleRequest()`), and which files can be downloaded |
 | `server/decks.js`, `live.js` | Loading decks; live updates to every page |
+| `server/presence.js` | Works out who has left the page |
 | `server/christmas.js` | When the Christmas theming shows. Pages mark it as `{{christmas:text}}`, which the server removes the rest of the year |
 | `index.html` | The lobby: create, join and start a game |
 | `VirtualCards.html` | The game page, served by `/PlayRoundUi`. Most of its logic is in inline scripts |
@@ -45,6 +46,14 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 4. Clicking an answer sends `/SubmitVote`.
 5. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
 6. Players can vote for a discard round from the player list (`/VoteToDiscard`). If enough of the active players have, the next round is one: `isDiscardRound` is true and no black card is used or can be rejected. Each player sends `/Discard` with any number of cards, or none. Anyone who joins during it takes part. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished. A message in the gap after the last answer card names the latest player to vote, with a button to join in, then tells everyone when a discard round is next.
+
+Nobody waits for a player who is away. There are three ways to be away, and they differ in how a player comes back:
+
+- **They left the page.** The server asks every game page "are you there?" and the page answers with `/StillHere`. After 20 seconds without an answer the player is away (`SECONDS_UNTIL_AWAY` changes this). Opening the page again brings them back by itself.
+- **Others carried on without them.** Once nothing has happened for 60 seconds (`SECONDS_UNTIL_CARRY_ON`), and at least half of the active players are waiting for the rest, those waiting get a "Carry on without them" button (`/CarryOn`). The player clicks to come back.
+- **They paused, or someone used Force** in the player list (`/Active`). The player clicks to come back.
+
+Someone who comes back once others have voted joins in with the next round (`isReturning`), so that nobody has to go back a step. If the player who goes away was the last not ready for the next round, the server starts it.
 
 The creator can turn off rejecting (step 3) and discard votes (step 6) with tick boxes in the lobby, and choose beside each whether it takes half of the active players or all of them (`countVotesNeeded()`). Both are on by default. Rejecting needs all of them by default, and a discard round needs half. The choices are sent with the first `/CreateRound`, and are fixed for the rest of the game.
 

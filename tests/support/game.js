@@ -22,13 +22,16 @@ const test = base.test.extend({
     // Black cards to play with. null plays with the real decks in cards/.
     questions: [null, { option: true }],
 
+    // Settings for the server, such as SECONDS_UNTIL_AWAY
+    serverEnv: [{}, { option: true }],
+
     // A private server.js for this test. Resolves to its URL.
-    serverUrl: async ({ questions }, use, testInfo) => {
+    serverUrl: async ({ questions, serverEnv }, use, testInfo) => {
         const port = await freePort();
         const url = `http://localhost:${port}`;
         const args = questions ? ['-r', path.join(__dirname, 'fixture-decks.js'), 'server.js'] : ['server.js'];
 
-        const env = { PATH: process.env.PATH, PORT: String(port) };
+        const env = { PATH: process.env.PATH, PORT: String(port), ...serverEnv };
         if (questions) env.TEST_QUESTIONS = JSON.stringify(questions);
 
         const server = spawn(process.execPath, args, { cwd: root, env });
@@ -133,6 +136,9 @@ class Player {
         this.discardNotice = page.locator('#discardNotice');
         this.discardTooButton = page.getByRole('button', { name: 'Vote to discard too' });
         this.finishDiscardButton = page.locator('#divQuestionArea .finish-discard-btn');
+        this.carryOnNotice = page.locator('#carryOnNotice');
+        this.carryOnButton = page.getByRole('button', { name: 'Carry on without them' });
+        this.returnButton = page.locator('#notPlayingConfirm');
         this.status = page.locator('#txtNextRoundBlame');
     }
 

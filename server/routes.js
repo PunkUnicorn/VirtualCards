@@ -133,6 +133,16 @@ function getQuestion(reqObj) {
     return reqObj.query.Question === undefined ? undefined : Number(reqObj.query.Question);
 }
 
+// The names of the players to carry on without
+function getWithout(reqObj) {
+    try {
+        var names = JSON.parse(reqObj.query.Without);
+        return Array.isArray(names) ? names : [];
+    } catch (err) {
+        return [];
+    }
+}
+
 function getActive(reqObj, defaultValue) {
     var active = defaultValue;
     try {
@@ -259,7 +269,7 @@ function readBody(req, onBody) {
 }
 
 // Returns the function that answers every request. `rules` comes from createRules(), and `live` is live.js
-function createRequestHandler({ allCards, rules, live }) {
+function createRequestHandler({ allCards, rules, live, presence }) {
     function getDecks(res) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(getDeckList(allCards)));
@@ -269,8 +279,10 @@ function createRequestHandler({ allCards, rules, live }) {
         var pram = preamble(reqObj);
         if (!pram.isOk) return sendText(res, "I'm sorry Dave I can't let you do that");
 
+        var joined = rules.joinGame(pram);
+        if (joined && rules.hasStarted(pram)) presence.expect(pram); // in case they never open the game page
         // For an invite, the lobby creates the game if the reply names a different one
-        sendJson(res, rules.joinGame(pram) || { game: 'WTF!!!1' });
+        sendJson(res, joined || { game: 'WTF!!!1' });
     }
 
     // The only reply that stays open
@@ -280,7 +292,11 @@ function createRequestHandler({ allCards, rules, live }) {
         if (playerName.length == 0) return res.end();
 
         if (isOn) {
-            live.addClientConnection(playerName, res, reqObj.req);
+            // Only the game page says which game. Someone in the lobby is not playing
+            var pram = preamble(reqObj);
+            var isPlaying = pram.isOk && rules.isInGame(pram);
+            live.addClientConnection(playerName, res, reqObj.req, () => { if (isPlaying) presence.disconnected(pram); });
+            if (isPlaying) presence.seen(pram);
         } else {
             live.takeClientConnection(playerName, res, reqObj.req);
             res.end();
@@ -328,7 +344,12 @@ function createRequestHandler({ allCards, rules, live }) {
             allowDiscardVote: reqObj.query.AllowDiscardVote !== 'false',
             discardNeeds: reqObj.query.DiscardNeeds === 'everyone' ? 'everyone' : 'half'
         };
+        var hadStarted = rules.hasStarted(pram);
         var round = rules.createRound(pram, getCurrent(reqObj), reqObj.query.Decks, options);
+        if (round && !hadStarted) {
+            // Someone may have left while in the lobby
+            for (const playerName of rules.findGame(pram.game).list) presence.expect({ game: pram.game, playerName });
+        }
         if (round) sendJson(res, round);
         else sendText(res, 'why are you doing that dave');
     }
@@ -406,6 +427,20 @@ function createRequestHandler({ allCards, rules, live }) {
         else res.end('error');
     }
 
+    // The game page's answer to live.askWhoIsThere()
+    function stillHere(reqObj, res) {
+        var pram = preamble(reqObj);
+        if (pram.isOk && rules.isInGame(pram)) presence.seen(pram);
+        res.end();
+    }
+
+    function carryOn(reqObj, res) {
+        var pram = preamble(reqObj);
+        var round = pram.isOk && rules.carryOnWithout(pram, reqObj.query.Step, getWithout(reqObj));
+        if (round) sendJson(res, round);
+        else res.end();
+    }
+
     function players(reqObj, res) {
         var name = preamble(reqObj).game;
         if (name == '') return res.end();
@@ -456,6 +491,8 @@ function createRequestHandler({ allCards, rules, live }) {
             case '/Games':        return gameNames(reqObj, res);
             case '/Players':      return players(reqObj, res);
             case '/Active':       return active(reqObj, res);
+            case '/StillHere':    return stillHere(reqObj, res);
+            case '/CarryOn':      return carryOn(reqObj, res);
             case '/DumpGames':    return dumpGames(reqObj, res);
             case '/DumpPlayer':   return dumpPlayer(reqObj, res);
             default:              return doPageFile('.' + reqObj.pathname, reqObj, res);
