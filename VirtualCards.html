@@ -27,6 +27,7 @@
             .activity-btn {}
             .blame-name {}
             .set-volume {}
+            .w3-animate-opacity { animation-duration: 0.5s; } /* w3.css takes 4s, which kept everyone waiting for the cards */
         </style>
         <script src="javascripts/jQuery.js"></script>
         <script type="text/javascript">
@@ -146,6 +147,18 @@
                     }
                 }, 0, passName, playerName);
             }
+
+            // Browsers can keep a page in memory after it is left, with its connection open. Only six are allowed to
+            // each site, so a few of those would stop every other request, including the one for the cards
+            window.addEventListener('pagehide', function() {
+                if (autoUpdateSource) autoUpdateSource.close();
+                autoUpdateSource = null;
+            });
+            window.addEventListener('pageshow', function(event) { // the Back button
+                if (!event.persisted || !autoOn) return;
+                initAutoRefreshPush(passName, playerName);
+                getRefreshed(cardSelection, gameObj, passName, playerName, true);
+            });
 
             function hideEverything (keepVote) {
                 $('#pauseConfirm').hide();

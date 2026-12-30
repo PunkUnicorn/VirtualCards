@@ -20,7 +20,7 @@ jobs:
 
     - run: npm ci
 
-    - run: npx playwright install --with-deps --only-shell chromium
+    - run: npx playwright install --with-deps chromium
 
     - name: Server tests
       if: ${{ hashFiles('tests/*.test.js') != '' }}

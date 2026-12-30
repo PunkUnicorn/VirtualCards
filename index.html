@@ -30,6 +30,7 @@
                         if (dataObj.player == viewModel.creator()) {
                             switch (dataObj.lastActivity) {
                                 case 'Next':
+                                    viewModel.isStarted(true); // so that the Back button can return here
                                     playRound();
                                     break;
                             }
@@ -74,6 +75,16 @@
                     }
                 }, 0, playerName);
             }
+
+            // Browsers can keep a page in memory after it is left, with its connection open. Only six are allowed to
+            // each site, so a few of those would stop every other request, including the one for the cards
+            window.addEventListener('pagehide', function() {
+                if (autoUpdateSource) autoUpdateSource.close();
+                autoUpdateSource = null;
+            });
+            window.addEventListener('pageshow', function(event) { // the Back button
+                if (event.persisted && viewModel.isJoined()) initAutoRefreshPush(playerName);
+            });
 
         </script>
         <script type='text/javascript' src='javascripts/knockout-3-4-0.js'></script>
@@ -534,10 +545,8 @@
             function playRound() {
                 if (soundOn) $("#sndWhistle").trigger('play');
                 
-                setTimeout(function() {
-                    var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
-                    window.document.location = playRoundLocation;
-                }, 1000);
+                var playRoundLocation = cardApi.getRoot(window.document.URL) + '/PlayRoundUi?Game=' + encodeURIComponent( viewModel.game() )+ '&Player=' + encodeURIComponent( playerName );
+                window.document.location = playRoundLocation;
             };
 
             async function onClickStart() {
