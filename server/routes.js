@@ -236,6 +236,21 @@ function sendJson(res, value) {
                                              |_|
  */
 
+// Calls onBody with the text sent with a request, or null if there is too much of it
+const MAX_BODY_BYTES = 512 * 1024;
+function readBody(req, onBody) {
+    var chunks = [];
+    var size = 0;
+    req.on('data', function(chunk) {
+        size += chunk.length;
+        if (size <= MAX_BODY_BYTES) chunks.push(chunk);
+        else chunks = [];
+    });
+    req.on('end', function() {
+        onBody(size <= MAX_BODY_BYTES ? Buffer.concat(chunks).toString('utf8') : null);
+    });
+}
+
 // Returns the function that answers every request. `rules` comes from createRules(), and `live` is live.js
 function createRequestHandler({ allCards, rules, live }) {
     function getDecks(res) {
@@ -268,6 +283,29 @@ function createRequestHandler({ allCards, rules, live }) {
     function createGame(reqObj, res) {
         var pram = preamble(reqObj);
         sendJson(res, pram.isOk ? rules.createGame(pram) : { game: 'WTF!!' });
+    }
+
+    // The creator's own cards, sent as JSON in the body because they are too long for a URL.
+    // The lobby shows `problem` if there is one, and otherwise starts the game
+    function customCards(reqObj, res) {
+        var pram = preamble(reqObj);
+        if (!pram.isOk) return res.end();
+
+        readBody(reqObj.req, function(body) {
+            if (body === null) return sendJson(res, { problem: 'That is too many cards. Please remove some.' });
+
+            var cards;
+            try {
+                cards = JSON.parse(body);
+            } catch (err) {
+                return res.end();
+            }
+            var result = rules.setCustomCards(pram, cards);
+            if (!result) return res.end();
+            sendJson(res, result.problem
+                ? { problem: result.problem }
+                : { questions: result.questions.length, answers: result.answers.length });
+        });
     }
 
     function createRound(reqObj, res) {
@@ -375,6 +413,7 @@ function createRequestHandler({ allCards, rules, live }) {
             case '/JoinGame':     return joinGame(reqObj, res);
             case '/Auto':         return auto(reqObj, res);
             case '/CreateGame':   return createGame(reqObj, res);
+            case '/CustomCards':  return customCards(reqObj, res);
             case '/CreateRound':  return createRound(reqObj, res);
             case '/PlayRoundUi':  return playRoundUi(reqObj, res);
             case '/SubmitAnswer': return submitAnswer(reqObj, res);

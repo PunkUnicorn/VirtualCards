@@ -62,6 +62,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 - **Player names carry a checksum**, as `name_hash`. `stringToHash()` is copied in `server/routes.js` and both pages, and all three must agree. To call a route by hand, build the name as `signedPlayer()` does in `tests/support/server.js`.
 - **Replies are inconsistent, and the pages rely on it.** Many failures return status 200 with an odd or empty body. The "What has to stay the same" table in `docs/refactoring/server-split.md` lists them.
 - **`server.js` must start the game whenever it is loaded.** Don't add a `require.main` check: some hosts load it from a script of their own.
+- **Read a card with `getCardText()`** in `server/rules.js`, not from `allCards`. The creator's custom cards belong to one game and are only found that way.
 - **`games` contains `null`** where old games were purged. Loops must skip them.
 
 ## Adding a deck

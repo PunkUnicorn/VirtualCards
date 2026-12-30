@@ -18,7 +18,7 @@ function freePort() {
 }
 
 // Uses http.request rather than fetch, because fetch tidies up '..' before sending it
-function get(port, requestPath, method = 'GET') {
+function get(port, requestPath, method = 'GET', sentBody) {
     return new Promise((resolve, reject) => {
         const req = http.request({ host: '127.0.0.1', port, path: requestPath, method, agent: false }, res => {
             let body = '';
@@ -29,7 +29,7 @@ function get(port, requestPath, method = 'GET') {
         });
         req.setTimeout(2000, () => req.destroy(new Error('no reply to ' + requestPath)));
         req.on('error', reject);
-        req.end();
+        req.end(sentBody);
     });
 }
 

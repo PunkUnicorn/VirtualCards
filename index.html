@@ -178,6 +178,17 @@
                         </div>
                     </div>
 
+                    <div data-bind='visible:isCreator() && !isStarted()' id='divCustomCards' class='card-area w3-col w3-card-16 card-area m6 w3-animate-top w3-padding'>
+                        <p class='w3-large'>Add your own cards, if you like</p>
+                        <p class='w3-small'>One card per line. They are only for this game, and come up early on.</p>
+                        <label for='customQuestions'>Your questions, with ___ for each blank</label>
+                        <textarea id='customQuestions' data-bind='textInput:customQuestions' rows='4' class='w3-input w3-dark-grey' placeholder='The worst thing about Uncle Dave is ___.'></textarea>
+                        <br>
+                        <label for='customAnswers'>Your answers</label>
+                        <textarea id='customAnswers' data-bind='textInput:customAnswers' rows='4' class='w3-input w3-light-grey' placeholder="Uncle Dave's caravan."></textarea>
+                        <p id='customCardsProblem' role='alert' class='w3-text-red' data-bind='visible:customCardsProblem().length > 0, text:customCardsProblem'></p>
+                    </div>
+
                     <div data-bind='visible:isCreator()' id="divDeckSelect" class='card-area w3-col w3-card-16 card-area m6 w3-animate-top'>
                         <div class="card-jump-delay2">
                             <select id="idCountrySelect" class="w3-btn w3-blue-grey" onchange="onCountryChange(event)">
@@ -279,6 +290,9 @@
                 isJoined: ko.observable(false),
                 isStarted: ko.observable(false),
                 selectedDecks: ko.observableArray([]),
+                customQuestions: ko.observable(''),
+                customAnswers: ko.observable(''),
+                customCardsProblem: ko.observable(''),
                 uniqueTags: ko.observable(uniqueTags)
             };
 
@@ -488,12 +502,38 @@
 
             async function onClickStart() {
                 if (viewModel.isCreator()) {
+                    if (!viewModel.isStarted() && !await sendCustomCards()) return;
+
                     const query = gameQuery(viewModel.game()) + '&Current=0';
                     await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam());
                     // This calls the waiting players in, so there has to be a round for them first
                     await cardApi.get('/NextRound' + query);
                 }
                 playRound();
+            }
+
+            // Returns whether the game can start. If not, says why next to the cards
+            async function sendCustomCards() {
+                const questions = viewModel.customQuestions().split('\n');
+                const answers = viewModel.customAnswers().split('\n');
+                const hasCards = [...questions, ...answers].some(line => line.trim().length > 0);
+
+                let problem = '';
+                if (hasCards && !viewModel.decks().some(deck => deck.selected)) {
+                    problem = 'Please tick at least one deck as well, so that there are enough cards to go round.';
+                } else {
+                    // Sent even when empty, in case an earlier try at starting sent some that have since been removed
+                    const reply = await cardApi.get('/CustomCards' + gameQuery(viewModel.game()), {
+                        method: 'POST',
+                        body: JSON.stringify({ questions, answers })
+                    });
+                    // The reply is empty if the game has already started
+                    if (reply.length > 0) problem = JSON.parse(reply).problem || '';
+                }
+
+                viewModel.customCardsProblem(problem);
+                if (problem) document.getElementById('customCardsProblem').scrollIntoView({ block: 'center' });
+                return !problem;
             }
 
             function gameQuery(gameName) {
