@@ -9,12 +9,12 @@ test('players vote for a discard round, swap cards, and carry on without voting'
     }
 
     // Anyone can change their mind, and everyone sees the count
-    await expect(alice.discardVoteButton).toHaveText('Vote for a discard round (1 vote needed)');
+    await expect(alice.discardVoteButton).toHaveText('Vote to discard answer cards (1 vote needed)');
     await alice.discardVoteButton.click();
-    await expect(alice.discardVoteButton).toHaveText('Cancel my discard vote (discard round next)');
-    await expect(bob.discardVoteButton).toHaveText('Vote for a discard round (discard round next)');
+    await expect(alice.discardVoteButton).toHaveText('Cancel my vote to discard answer cards (discard round next)');
+    await expect(bob.discardVoteButton).toHaveText('Vote to discard answer cards (discard round next)');
     await alice.discardVoteButton.click();
-    await expect(bob.discardVoteButton).toHaveText('Vote for a discard round (1 vote needed)');
+    await expect(bob.discardVoteButton).toHaveText('Vote to discard answer cards (1 vote needed)');
     await bob.discardVoteButton.click();
     await expect(alice.discardVoteButton).toContainText('discard round next');
 
@@ -58,7 +58,7 @@ test('players vote for a discard round, swap cards, and carry on without voting'
         await expect(player.round).toHaveText('Round 3');
         await expect(player.question).toHaveText(/^I (like|hate|want) ______\.$/);
         await expect(player.finishDiscardButton).toBeHidden();
-        await expect(player.discardVoteButton).toHaveText('Vote for a discard round (1 vote needed)');
+        await expect(player.discardVoteButton).toHaveText('Vote to discard answer cards (1 vote needed)');
         await expect(player.score('Alice')).toHaveText('2');
     }
     await expect(alice.hand).toHaveCount(10);
@@ -94,14 +94,14 @@ test('someone joining during a round can vote for a discard round, and counts to
     const { alice, bob } = await startGame();
     const link = await alice.page.locator('#txtGameLink').inputValue();
     await alice.discardVoteButton.click();
-    await expect(bob.discardVoteButton).toHaveText('Vote for a discard round (discard round next)');
+    await expect(bob.discardVoteButton).toHaveText('Vote to discard answer cards (discard round next)');
 
     const cat = await newPlayer('Cat');
     await cat.joinGame(link);
-    for (const player of [bob, cat]) await expect(player.discardVoteButton).toHaveText('Vote for a discard round (1 more needed)');
+    for (const player of [bob, cat]) await expect(player.discardVoteButton).toHaveText('Vote to discard answer cards (1 more needed)');
     await cat.discardVoteButton.click();
     for (const player of [alice, cat]) {
-        await expect(player.discardVoteButton).toHaveText('Cancel my discard vote (discard round next)');
+        await expect(player.discardVoteButton).toHaveText('Cancel my vote to discard answer cards (discard round next)');
     }
 });
 
