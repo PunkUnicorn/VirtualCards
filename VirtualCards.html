@@ -602,13 +602,18 @@
             return gameObj.blame.discardVotes.players.indexOf(playerName) > -1;
         }
 
+        // How far a vote has got, for the end of its button's text
+        function describeVotesMissing(count, needed) {
+            var missing = needed - count;
+            return count > 0 ? ' (' + missing + ' more needed)' :
+                ' (' + missing + (missing == 1 ? ' vote needed)' : ' votes needed)');
+        }
+
         function drawDiscardVote(gameObj, playerName) {
             var votes = gameObj.blame.discardVotes;
-            var missing = votes.needed - votes.players.length;
+            var isNext = votes.players.length >= votes.needed;
             $('#txtDiscardVote').text((haveVotedToDiscard(gameObj, playerName) ? 'Cancel my vote to discard answer cards' : 'Vote to discard answer cards')
-                + (missing <= 0 ? ' (discard round next)' :
-                    votes.players.length > 0 ? ' (' + missing + ' more needed)' :
-                    ' (' + missing + (missing == 1 ? ' vote needed)' : ' votes needed)')));
+                + (isNext ? ' (discard round next)' : describeVotesMissing(votes.players.length, votes.needed)));
 
             // Not from gameObj.o.isActive, which is false for someone waiting to join in with the next round
             var me = gameObj.blame.activity[gameObj.blame.list.indexOf(playerName)];
@@ -907,8 +912,8 @@
         // The button stays after an answer, so that those who answered first can still agree to a new card
         function drawReject(gameObj) {
             var rejection = gameObj.o.rejection;
-            var tally = rejection.count > 0 ? ' (' + (rejection.needed - rejection.count) + ' more needed)' : '';
-            $('#txtReject').text((rejection.haveRejected ? 'Rejected' : 'Reject question card') + tally);
+            $('#txtReject').text((rejection.haveRejected ? 'Voted to reject question card' : 'Vote to reject question card')
+                + describeVotesMissing(rejection.count, rejection.needed));
             $('#btnReject').prop('disabled', rejection.haveRejected).toggle(rejection.allowed);
         }
 

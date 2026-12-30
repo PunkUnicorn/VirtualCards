@@ -4,7 +4,7 @@ const { test, expect } = require('./support/game');
 
 test.use({ questions: ['Why ______?', 'Who is ______?'] });
 
-const rejectBox = player => player.page.getByLabel('Reject question cards');
+const rejectBox = player => player.page.getByLabel('Vote to reject question cards');
 const discardBox = player => player.page.getByLabel('Vote to discard answer cards');
 
 async function startWith(newPlayer, choose) {
