@@ -168,13 +168,13 @@ test('a question is replaced when more than half of the active players reject it
     rules.rejectQuestion(ann, 1);
     rules.rejectQuestion(ann, 1);
     const half = rules.rejectQuestion(bob, 1);
-    assert.deepStrictEqual(half.rejection, { count: 2, needed: 3, allowed: true, haveRejected: true });
+    assert.deepStrictEqual(half.rejection, { count: 2, needed: 3, latest: 'bob', allowed: true, haveRejected: true });
     assert.strictEqual(half.question, 'First ______.');
 
     const swapped = rules.rejectQuestion(cat, 1);
     assert.strictEqual(swapped.question, 'Second ______ and ______.');
     assert.deepStrictEqual([swapped.questionBlankCount, swapped.roundCount], [2, 1]);
-    assert.deepStrictEqual(swapped.rejection, { count: 0, needed: 3, allowed: true, haveRejected: false });
+    assert.deepStrictEqual(swapped.rejection, { count: 0, needed: 3, latest: null, allowed: true, haveRejected: false });
 });
 
 test('rejecting a question gives back the cards already played on it', () => {
@@ -233,7 +233,7 @@ test('someone who joins during a round can reject its question, and plays the ne
     answerWithFirstCard(rules, bob);
     rules.joinGame(cat);
     rules.readyForNextRound(cat, 1);
-    assert.deepStrictEqual(rules.getRound(cat).rejection, { count: 1, needed: 2, allowed: true, haveRejected: false });
+    assert.deepStrictEqual(rules.getRound(cat).rejection, { count: 1, needed: 2, latest: 'ann', allowed: true, haveRejected: false });
 
     const round = rules.rejectQuestion(cat, 1);
     assert.deepStrictEqual([round.question, round.roundCount, round.isActive], ['Two ______.', 1, true]);
@@ -254,6 +254,17 @@ test('a player who goes away no longer counts against a rejection', () => {
     rules.setActive(bob, false);
 
     assert.strictEqual(rules.getRound(ann).questionNumber, 2);
+});
+
+test('the latest player to reject a question is one who is still playing', () => {
+    const { rules } = startGame();
+    for (const playerName of ['cat', 'dan', 'eve', 'fay']) rules.joinGame({ game: 'friday', playerName });
+    rules.rejectQuestion(bob, 1);
+    rules.rejectQuestion(ann, 1);
+    assert.strictEqual(rules.getRound(cat).rejection.latest, 'ann');
+
+    rules.setActive(ann, false);
+    assert.strictEqual(rules.getRound(cat).rejection.latest, 'bob');
 });
 
 test('someone joining late gets a hand, and is waited for from the next round', () => {

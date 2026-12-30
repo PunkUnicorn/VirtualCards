@@ -242,6 +242,14 @@
                 </div>
                 <div id='QuestionsAndAnswers' class='w3-card-16 card-area w3-container w3-col m5 w3-black w3-padding-medium w3-animate-opacity'>
                     <div id='QuestionsAndAnswersTop'></div>
+                    <div id='rejectNotice' class='reject-notice' style='display:none'>
+                        <span id='rejectNoticeIcon' class='fa fa-thumbs-down w3-xlarge'></span>
+                        <div class='reject-notice-text'>
+                            <div id='txtRejectNotice'></div>
+                            <div id='txtRejectNoticeCount' class='w3-small'></div>
+                        </div>
+                        <button id='btnRejectToo' class='w3-btn w3-white w3-small' onclick='onRejectQuestion(gameObj, passName, playerName)'>Reject it too</button>
+                    </div>
                     <div id='divQuestionArea' class='w3-padding-16'>
                         <div id ='txtQuestion' class ='w3-large'></div>
                         <br />
@@ -915,6 +923,28 @@
             $('#txtReject').text((rejection.haveRejected ? 'Voted to reject question card' : 'Vote to reject question card')
                 + describeVotesMissing(rejection.count, rejection.needed));
             $('#btnReject').prop('disabled', rejection.haveRejected).toggle(rejection.allowed);
+            drawRejectNotice(rejection);
+        }
+
+        // Tells those who can still vote that somebody wants a different question. The thumb twisles for each new vote,
+        // but not each time the page is drawn, and the button beside it keeps still so that it is easy to click
+        var rejectVotesNoticed = 0;
+        function drawRejectNotice(rejection) {
+            var isShown = rejection.allowed && !rejection.haveRejected && rejection.count > 0;
+            $('#rejectNotice').toggle(isShown);
+            if (isShown) {
+                var missing = rejection.needed - rejection.count;
+                $('#txtRejectNotice').text(rejection.latest.split('_')[0] + ' voted to reject this question');
+                $('#txtRejectNoticeCount').text(missing + (missing == 1 ? ' more vote needed' : ' more votes needed'));
+            }
+
+            var votes = isShown ? rejection.count : 0;
+            if (votes > rejectVotesNoticed) {
+                var icon = $('#rejectNoticeIcon').removeClass('card-twisle');
+                icon[0].offsetWidth; // makes the browser notice the class has gone, so that the animation starts again
+                icon.addClass('card-twisle');
+            }
+            rejectVotesNoticed = votes;
         }
 
         function makeGameLink(passName, playerName) {
