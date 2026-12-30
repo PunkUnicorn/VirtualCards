@@ -10,7 +10,7 @@ const cat = { game: 'friday', playerName: 'cat' };
 
 // One deck called Test. Cards are not shuffled, so questions come up in this order and Ann, who joins first,
 // holds answers 0 to 9
-function rulesWith({ questions = Array(5).fill('I like ______.'), answers = 100, clock = { time: 1000 } } = {}) {
+function rulesWith({ questions = Array(5).fill('I like ______.'), answers = 100, clock = { time: 1000 }, shuffle = cards => cards } = {}) {
     const pack = (cards, colour) => {
         const deckInfo = new hashmap.HashMap();
         deckInfo.set(`Test (${colour})`, { startIndex: 0, endIndex: cards.length - 1, tags: '' });
@@ -20,7 +20,7 @@ function rulesWith({ questions = Array(5).fill('I like ______.'), answers = 100,
     const rules = createRules({
         allCards: [pack(Array.from({ length: answers }, (_, i) => 'answer ' + i), 'white'), pack(questions, 'black')],
         broadcastChange: ({ lastActivity }, player) => activity.push(player + ' ' + lastActivity),
-        shuffle: cards => cards,
+        shuffle,
         now: () => clock.time
     });
     return { rules, activity };
@@ -215,4 +215,88 @@ test('an old game can be removed after a newer one already has been', () => {
     clock.time += threeHOURS + 1;
     rules.purgeOldGames();
     assert.deepStrictEqual(rules.getGameNames(), []);
+});
+
+// Ann's game with her own cards, in round 1 with Bob
+function startGameWithCustomCards(cards, options) {
+    const { rules } = rulesWith(options);
+    rules.createGame(ann);
+    rules.joinGame(ann);
+    rules.joinGame(bob);
+    rules.setCustomCards(ann, cards);
+    return { rules, round: rules.createRound(ann, 0, 'Test') };
+}
+
+test('custom cards are played like any others', () => {
+    const { rules, round } = startGameWithCustomCards({ questions: ['Dave hates ___ and ____.'], answers: ['a caravan'] });
+
+    assert.strictEqual(round.question, 'Dave hates ______ and ______.');
+    assert.strictEqual(round.questionBlankCount, 2);
+    assert.deepStrictEqual(round.heldCards.slice(0, 2), ['a caravan', 'answer 0']);
+
+    const answered = rules.submitAnswer(ann, ['a caravan', 'answer 0']);
+    assert.deepStrictEqual(answered.players.submitted, [['a caravan', 'answer 0']]);
+    assert.strictEqual(answered.heldCards.length, 10);
+    assert.ok(!answered.heldCards.includes('a caravan'), 'a played card is replaced');
+});
+
+test('custom cards come up early and no card is lost or repeated', () => {
+    const custom = Array.from({ length: 5 }, (_, i) => 'custom ' + i);
+    const { rules } = rulesWith({ shuffle: cards => cards.reverse(), answers: 100 });
+    rules.createGame(ann);
+    rules.joinGame(ann);
+    rules.joinGame(bob);
+    rules.setCustomCards(ann, { questions: custom, answers: custom });
+    rules.createRound(ann, 0, 'Test');
+    const pile = rules.findGame('friday');
+
+    // Two hands of ten are dealt first, so five answers are spread through twenty cards
+    const isCustom = deckSize => card => Number(card) >= deckSize;
+    assert.strictEqual(pile.whiteCards.slice(0, 20).filter(isCustom(100)).length, 5);
+    assert.strictEqual(new Set(pile.whiteCards).size, 105);
+    assert.strictEqual(pile.whiteCards.length, 105);
+    assert.strictEqual(new Set(pile.blackCards).size, 10);
+});
+
+test('custom cards stay in the game they were added to', () => {
+    const { rules } = startGameWithCustomCards({ answers: ['a caravan'] });
+    const saturday = { game: 'saturday', playerName: 'ann' };
+    rules.createGame(saturday);
+    rules.joinGame(saturday);
+
+    assert.ok(!rules.createRound(saturday, 0, 'Test').heldCards.includes('a caravan'));
+});
+
+test('only the creator can add custom cards, and only before the game starts', () => {
+    const { rules } = rulesWith();
+    const cards = { answers: ['a caravan'] };
+    assert.strictEqual(rules.setCustomCards(ann, cards), null, 'no such game');
+    rules.createGame(ann);
+    rules.joinGame(ann);
+    rules.joinGame(bob);
+
+    assert.strictEqual(rules.setCustomCards(bob, cards), null);
+    assert.deepStrictEqual(rules.setCustomCards(ann, cards), { questions: [], answers: ['a caravan'] });
+    assert.deepStrictEqual(rules.setCustomCards(ann, {}), { questions: [], answers: [] }, 'replaces the ones before');
+    assert.ok(!rules.createRound(ann, 0, 'Test').heldCards.includes('a caravan'));
+    assert.strictEqual(rules.setCustomCards(ann, cards), null);
+});
+
+test('custom cards are tidied, and refused if they could not be played', () => {
+    const { rules } = rulesWith();
+    rules.createGame(ann);
+
+    assert.deepStrictEqual(rules.setCustomCards(ann, {
+        questions: ["(_) is Dave's _______________"],
+        answers: ['  a \n caravan ', '', '   ', 'a caravan', 7, null, 'crisps\r']
+    }), { questions: ["(______) is Dave's ______"], answers: ['a caravan', 'crisps'] });
+    for (const nonsense of [null, 7, 'text', [], { questions: 'text', answers: {} }]) {
+        assert.deepStrictEqual(rules.setCustomCards(ann, nonsense), { questions: [], answers: [] });
+    }
+
+    const numbered = length => Array.from({ length }, (_, i) => 'card ' + i);
+    assert.ok(!rules.setCustomCards(ann, { answers: numbered(200) }).problem);
+    assert.match(rules.setCustomCards(ann, { answers: numbered(201) }).problem, /up to 200/);
+    assert.match(rules.setCustomCards(ann, { answers: ['x'.repeat(201)] }).problem, /too long/);
+    assert.match(rules.setCustomCards(ann, { questions: ['_ '.repeat(11)] }).problem, /up to 10 blanks/);
 });
