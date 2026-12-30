@@ -331,7 +331,8 @@ function countRejections(gameObj) {
 
 // A question can be rejected until everyone has answered it, as long as there is another to take its place
 function canRejectQuestion(gameObj, playerName) {
-    return gameObj.list.includes(playerName)
+    return gameObj.allowReject
+        && gameObj.list.includes(playerName)
         && isPlayerActive(gameObj, playerName)
         && !gameObj.round.isDiscardRound
         && !hasEveryoneAnswered(gameObj)
@@ -735,6 +736,9 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.roundCount = 0;
         gameObj.heldCards = null;
         gameObj.customCards = { [WHITE]: [], [BLACK]: [] };
+        // The creator can turn these off when starting the game
+        gameObj.allowReject = true;
+        gameObj.allowDiscardVote = true;
         gameObj.votes = new hashmap.HashMap();
         gameObj.readyForNextRound = new hashmap.HashMap();
         gameObj.playerActivity = new hashmap.HashMap();
@@ -757,9 +761,9 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
     }
 
     // Every player's page asks for each new round. `current` is the round they are on, so only the first to ask
-    // once everyone is ready creates one. `decks` is the chosen deck titles, separated by commas, and only
-    // matters for the first round.
-    function createRound(pram, current, decks) {
+    // once everyone is ready creates one. `decks` is the chosen deck titles, separated by commas, and `options`
+    // says whether players can reject questions and vote for a discard round. Both only matter for the first round.
+    function createRound(pram, current, decks, { allowReject = true, allowDiscardVote = true } = {}) {
         var gameInfo = getGameIndex(games, pram);
         if (!gameInfo.gameExists) return null;
         var gameObj = games[gameInfo.index];
@@ -778,6 +782,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
         // Any tom, dick or harry can make subsequent rounds as long as the round hasn't been created already
         if (mayCreate && current == gameObj.roundCount) {
+            if (initGame) Object.assign(gameObj, { allowReject, allowDiscardVote });
             if (!startRound(games, gameInfo, initGame)) return null;
             if (initGame) dealFirstCards(games, gameInfo);
         }
@@ -903,6 +908,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         var gameInfo = findRound(pram);
         if (!gameInfo) return null;
         var gameObj = games[gameInfo.index];
+        if (!gameObj.allowDiscardVote) return null;
         if (gameObj.round.isDiscardRound || !isPlayerActive(gameObj, pram.playerName)) return null;
 
         if (wanted) gameObj.discardVotes.add(pram.playerName);
@@ -975,6 +981,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
             activity: list.map(player => gameObj.playerActivity.get(player)),
             list: list,
             discardVotes: countDiscardVotes(gameObj),
+            allowDiscardVote: gameObj.allowDiscardVote,
             game: name,
             roundCount: gameObj.roundCount
         };

@@ -30,13 +30,13 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | --- | --- |
 | `/JoinGame` | If the game does not exist, the reply names a different game (`WTF!!!1`). With an invite link, the lobby relies on that mismatch to know it should create one. |
 | `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. If another game has the name, the reply is `{"game":"WTF!!","nameTaken":true}`, and the lobby asks for a different one. A creator who asks again before the first round gets the same game back, so that a failed join can be retried. |
-| `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. |
+| `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. The first one also carries the creator's choices, `AllowReject` and `AllowDiscardVote`, which are on unless sent as `false`. |
 | `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
-| `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/VoteToDiscard` | If it is refused, the reply is empty. |
+| `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/VoteToDiscard` | If it is refused, including because the creator turned it off, the reply is empty. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
-| `/Players`, `/VoteToDiscard` | Players, their activity and who wants a discard round. `/Players` is empty if the game is unknown. |
+| `/Players`, `/VoteToDiscard` | Players, their activity, who wants a discard round and whether this game allows one. `/Players` is empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |
 | `/Auto` | A stream that stays open. Every other route must finish its reply. |
 | `/PlayRoundUi` | Sends `VirtualCards.html`. |
