@@ -297,12 +297,15 @@ function setPlayerActive(gameObj, playerName, active) {
     return false;
 }
 
-// Who wants a discard round, and how many it takes: half of the active players
+// Who wants a discard round, and how many it takes: half of the active players.
+// `latest` is the last of them to have voted, or null
 function countDiscardVotes(gameObj) {
     var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
+    var votedBy = Array.from(gameObj.discardVotes).filter(player => active.includes(player)); // oldest first
     return {
         players: active.filter(player => gameObj.discardVotes.has(player)),
-        needed: Math.max(1, Math.ceil(active.length / 2))
+        needed: Math.max(1, Math.ceil(active.length / 2)),
+        latest: votedBy.length > 0 ? votedBy[votedBy.length - 1] : null
     };
 }
 

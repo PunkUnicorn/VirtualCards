@@ -239,6 +239,16 @@
                         <button class='w3-btn submit-answer-btn w3-purple w3-animate-opacity' onclick='onSubmitAnswer(gameObj, passName, playerName); putQuestoinsInView();'>Submit <span class='fa fa-paper-plane'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>
                         <button class='w3-btn finish-discard-btn w3-purple w3-animate-opacity' style='display:none' onclick='onFinishDiscarding(gameObj, passName, playerName)'><span class='finish-discard-text'></span> <span class='fa fa-trash-o'> </span></button>
                     </div>
+                    <div id='discardNotice' class='discard-notice' style='display:none'>
+                        <div class='discard-notice-message'>
+                            <span id='discardNoticeIcon' class='fa fa-trash-o w3-xlarge'></span>
+                            <div class='discard-notice-text'>
+                                <div id='txtDiscardNotice'></div>
+                                <div id='txtDiscardNoticeDetail' class='w3-small'></div>
+                            </div>
+                        </div>
+                        <button id='btnDiscardToo' class='w3-btn w3-black w3-small' onclick='onDiscardVote(gameObj, passName, playerName)'>Vote to discard too</button>
+                    </div>
                 </div>
                 <div id='QuestionsAndAnswers' class='w3-card-16 card-area w3-container w3-col m5 w3-black w3-padding-medium w3-animate-opacity'>
                     <div id='QuestionsAndAnswersTop'></div>
@@ -625,7 +635,38 @@
 
             // Not from gameObj.o.isActive, which is false for someone waiting to join in with the next round
             var me = gameObj.blame.activity[gameObj.blame.list.indexOf(playerName)];
-            $('#btnDiscardVote').toggle(gameObj.blame.allowDiscardVote && !!me && me.isActive && !gameObj.o.isDiscardRound);
+            var canVote = gameObj.blame.allowDiscardVote && !!me && me.isActive && !gameObj.o.isDiscardRound;
+            $('#btnDiscardVote').toggle(canVote);
+            drawDiscardNotice(votes, isNext, canVote, haveVotedToDiscard(gameObj, playerName));
+        }
+
+        // Tells those who can still vote that somebody wants to discard answer cards, then tells everyone when enough do.
+        // It comes after the cards, so that they keep still: a click on the wrong one could send it as an answer
+        var discardVotesNoticed = 0;
+        function drawDiscardNotice(votes, isNext, canVote, haveVoted) {
+            var count = votes.players.length;
+            var isShown = canVote && count > 0 && (isNext || !haveVoted);
+            $('#discardNotice').toggle(isShown);
+            if (isShown) {
+                $('#txtDiscardNotice').text(isNext ? 'Discard round next' : votes.latest.split('_')[0] + ' voted to discard answer cards');
+                $('#txtDiscardNoticeDetail').text(isNext ? 'You can swap any of your cards' : describeMoreVotes(votes.needed - count));
+                $('#btnDiscardToo').toggle(!isNext);
+            }
+            discardVotesNoticed = twisleForNewVote($('#discardNoticeIcon'), isShown ? count : 0, discardVotesNoticed);
+        }
+
+        function describeMoreVotes(missing) {
+            return missing + (missing == 1 ? ' more vote needed' : ' more votes needed');
+        }
+
+        // Twisles a message's icon for each new vote, but not each time the page is drawn. Returns the votes now noticed
+        function twisleForNewVote(icon, votes, votesNoticed) {
+            if (votes > votesNoticed) {
+                icon.removeClass('card-twisle');
+                icon[0].offsetWidth; // makes the browser notice the class has gone, so that the animation starts again
+                icon.addClass('card-twisle');
+            }
+            return votes;
         }
 
         function onDiscardVote(gameObj, passName, playerName) {
@@ -926,25 +967,17 @@
             drawRejectNotice(rejection);
         }
 
-        // Tells those who can still vote that somebody wants a different question. The thumb twisles for each new vote,
-        // but not each time the page is drawn, and the button beside it keeps still so that it is easy to click
+        // Tells those who can still vote that somebody wants a different question. Only the thumb twisles:
+        // the button beside it keeps still so that it is easy to click
         var rejectVotesNoticed = 0;
         function drawRejectNotice(rejection) {
             var isShown = rejection.allowed && !rejection.haveRejected && rejection.count > 0;
             $('#rejectNotice').toggle(isShown);
             if (isShown) {
-                var missing = rejection.needed - rejection.count;
                 $('#txtRejectNotice').text(rejection.latest.split('_')[0] + ' voted to reject this question');
-                $('#txtRejectNoticeCount').text(missing + (missing == 1 ? ' more vote needed' : ' more votes needed'));
+                $('#txtRejectNoticeCount').text(describeMoreVotes(rejection.needed - rejection.count));
             }
-
-            var votes = isShown ? rejection.count : 0;
-            if (votes > rejectVotesNoticed) {
-                var icon = $('#rejectNoticeIcon').removeClass('card-twisle');
-                icon[0].offsetWidth; // makes the browser notice the class has gone, so that the animation starts again
-                icon.addClass('card-twisle');
-            }
-            rejectVotesNoticed = votes;
+            rejectVotesNoticed = twisleForNewVote($('#rejectNoticeIcon'), isShown ? rejection.count : 0, rejectVotesNoticed);
         }
 
         function makeGameLink(passName, playerName) {

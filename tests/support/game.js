@@ -128,6 +128,8 @@ class Player {
         this.rejectTooButton = page.getByRole('button', { name: 'Reject it too' });
         this.waitingMessage = page.locator('#txtPleaseWaitForNextRound');
         this.discardVoteButton = page.locator('#btnDiscardVote');
+        this.discardNotice = page.locator('#discardNotice');
+        this.discardTooButton = page.getByRole('button', { name: 'Vote to discard too' });
         this.finishDiscardButton = page.locator('#divQuestionArea .finish-discard-btn');
         this.status = page.locator('#txtNextRoundBlame');
     }

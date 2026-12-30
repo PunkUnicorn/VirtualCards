@@ -387,7 +387,7 @@ test('the next round is a discard round if half of the active players vote for i
 
     const tooFew = start();
     tooFew.voteToDiscard(ann, true);
-    assert.deepStrictEqual(tooFew.voteToDiscard(bob, true).discardVotes, { players: ['ann', 'bob'], needed: 3 });
+    assert.deepStrictEqual(tooFew.voteToDiscard(bob, true).discardVotes, { players: ['ann', 'bob'], needed: 3, latest: 'bob' });
     assert.strictEqual(finishRound(tooFew, 1, everyone).isDiscardRound, false);
     assert.strictEqual(tooFew.getPlayers('friday').discardVotes.players.length, 2, 'votes last until there is a discard round');
 
@@ -399,6 +399,21 @@ test('the next round is a discard round if half of the active players vote for i
     const round = finishRound(enough, 1, [ann, bob, cat, dan]);
     assert.deepStrictEqual([round.isDiscardRound, round.question, round.roundCount], [true, 'Discard these cards:', 2]);
     assert.deepStrictEqual(enough.getPlayers('friday').discardVotes.players, []);
+});
+
+test('the latest discard vote is the last one that still counts', () => {
+    const { rules } = startGame();
+    const latest = () => rules.getPlayers('friday').discardVotes.latest;
+    assert.strictEqual(latest(), null);
+
+    rules.voteToDiscard(bob, true);
+    rules.voteToDiscard(ann, true);
+    assert.strictEqual(latest(), 'ann', 'in the order they voted, not the order they joined');
+    rules.voteToDiscard(ann, false);
+    assert.strictEqual(latest(), 'bob');
+    rules.voteToDiscard(ann, true);
+    rules.setActive(ann, false);
+    assert.strictEqual(latest(), 'bob', 'Ann is away');
 });
 
 test('a discard vote can be taken back, and does not hide what the player last did', () => {

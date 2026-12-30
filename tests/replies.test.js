@@ -158,7 +158,7 @@ test('/VoteToDiscard and /Discard', async t => {
 
     // The same reply as /Players
     const voted = await asJson(get(port, '/VoteToDiscard?Vote=true&' + as(ANN)));
-    assert.deepStrictEqual([voted.list, voted.discardVotes], [[ANN, BOB], { players: [ANN], needed: 1 }]);
+    assert.deepStrictEqual([voted.list, voted.discardVotes], [[ANN, BOB], { players: [ANN], needed: 1, latest: ANN }]);
 
     for (const player of [ANN, BOB]) {
         await get(port, '/SubmitVote?Vote=0&' + as(player));
