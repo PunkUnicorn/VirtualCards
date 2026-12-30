@@ -113,6 +113,8 @@ class Player {
 
         // Lobby
         this.startButton = page.getByRole('button', { name: 'Start game' });
+        this.rejectNeeds = page.getByLabel('Votes needed to reject question cards');
+        this.discardNeeds = page.getByLabel('Votes needed to discard answer cards');
 
         // Game table
         this.round = page.locator('#txtRoundNumber');

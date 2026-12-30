@@ -92,6 +92,19 @@
             /*.white, far, fa-square {}
             .black, fas, fa-square {}
             .mixed, far, fa-square, fas, fa-square {}*/
+            /* Each vote's tick box, joined to how many have to agree. The two boxes line up, and wrap on a phone */
+            .game-option {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 4px 12px;
+                justify-content: center;
+                margin: 12px auto;
+            }
+            .game-option label { width: 18em; text-align: left; white-space: nowrap; }
+            .game-option select { padding: 4px; }
+            .game-option select:disabled { opacity: 0.4; }
+
             .tabulator {
                 border: none;
             }
@@ -236,8 +249,20 @@
                             <br/>
                             <div data-bind='visible:isCreator() && !isStarted()' id='divGameOptions' class='w3-small'>
                                 <p>Choose what players can do</p>
-                                <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowReject'> Vote to reject question cards</label></p>
-                                <p><label><input type='checkbox' class='w3-check' data-bind='checked:allowDiscardVote'> Vote to discard answer cards</label></p>
+                                <div class='game-option'>
+                                    <label><input type='checkbox' class='w3-check' data-bind='checked:allowReject'> Vote to reject question cards</label>
+                                    <select aria-label='Votes needed to reject question cards' data-bind='value:rejectNeeds, enable:allowReject'>
+                                        <option value='half'>If half the players agree</option>
+                                        <option value='everyone'>Unanimous</option>
+                                    </select>
+                                </div>
+                                <div class='game-option'>
+                                    <label><input type='checkbox' class='w3-check' data-bind='checked:allowDiscardVote'> Vote to discard answer cards</label>
+                                    <select aria-label='Votes needed to discard answer cards' data-bind='value:discardNeeds, enable:allowDiscardVote'>
+                                        <option value='half'>If half the players agree</option>
+                                        <option value='everyone'>Unanimous</option>
+                                    </select>
+                                </div>
                             </div>
                             <div data-bind='visible:isJoined' class='w3-padding-xlarge'>
                                 <label for='txtGameLink'>Game link to invite players</label>
@@ -297,7 +322,9 @@
                 takenGame: ko.observable(''), // set when a new game's name is already in use
                 selectedDecks: ko.observableArray([]),
                 allowReject: ko.observable(true),
+                rejectNeeds: ko.observable('everyone'), // or 'half'
                 allowDiscardVote: ko.observable(true),
+                discardNeeds: ko.observable('half'),
                 customQuestions: ko.observable(''),
                 customAnswers: ko.observable(''),
                 customCardsProblem: ko.observable(''),
@@ -520,7 +547,9 @@
                     const query = gameQuery(viewModel.game()) + '&Current=0';
                     await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam()
                         + '&AllowReject=' + viewModel.allowReject()
-                        + '&AllowDiscardVote=' + viewModel.allowDiscardVote());
+                        + '&RejectNeeds=' + viewModel.rejectNeeds()
+                        + '&AllowDiscardVote=' + viewModel.allowDiscardVote()
+                        + '&DiscardNeeds=' + viewModel.discardNeeds());
                     // This calls the waiting players in, so there has to be a round for them first
                     await cardApi.get('/NextRound' + query);
                 }

@@ -297,14 +297,20 @@ function setPlayerActive(gameObj, playerName, active) {
     return false;
 }
 
-// Who wants a discard round, and how many it takes: half of the active players.
+// How many of the active players have to vote for something. `rule` is the creator's choice for that vote:
+// 'half' is at least half of them, and 'everyone' is all of them
+function countVotesNeeded(activeCount, rule) {
+    return Math.max(1, rule === 'everyone' ? activeCount : Math.ceil(activeCount / 2));
+}
+
+// Who wants a discard round, and how many it takes.
 // `latest` is the last of them to have voted, or null
 function countDiscardVotes(gameObj) {
     var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
     var votedBy = Array.from(gameObj.discardVotes).filter(player => active.includes(player)); // oldest first
     return {
         players: active.filter(player => gameObj.discardVotes.has(player)),
-        needed: Math.max(1, Math.ceil(active.length / 2)),
+        needed: countVotesNeeded(active.length, gameObj.discardNeeds),
         latest: votedBy.length > 0 ? votedBy[votedBy.length - 1] : null
     };
 }
@@ -322,15 +328,15 @@ function hasEveryoneAnswered(gameObj) {
     return answers.length >= players.list.filter(player => isPlayerActive(gameObj, player)).length;
 }
 
-// The active players who want a different question, and how many it takes: more than half of them. This includes
-// anyone who joined during the round, because they are let into it if the question is replaced.
+// The active players who want a different question, and how many it takes. This includes anyone who joined
+// during the round, because they are let into it if the question is replaced.
 // `latest` is the last of them to have asked, or null
 function countRejections(gameObj) {
     var active = gameObj.list.filter(player => isPlayerActive(gameObj, player));
     var rejectedBy = Array.from(gameObj.rejectedBy).filter(player => active.includes(player)); // oldest first
     return {
         count: rejectedBy.length,
-        needed: Math.floor(active.length / 2) + 1,
+        needed: countVotesNeeded(active.length, gameObj.rejectNeeds),
         latest: rejectedBy.length > 0 ? rejectedBy[rejectedBy.length - 1] : null
     };
 }
@@ -407,6 +413,10 @@ function purgeOldGames(games, now) {
         console.log('purging old games, deleted!');
     }
 }
+
+// What the creator can choose in the lobby: whether players can reject questions and vote for a discard round,
+// and how many have to agree. See countVotesNeeded()
+const DEFAULT_OPTIONS = { allowReject: true, rejectNeeds: 'everyone', allowDiscardVote: true, discardNeeds: 'half' };
 
 // The rules for one set of decks and the games being played with them. Tests can pass their own `shuffle` and
 // `now` to get the same result every time.
@@ -742,9 +752,8 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         gameObj.roundCount = 0;
         gameObj.heldCards = null;
         gameObj.customCards = { [WHITE]: [], [BLACK]: [] };
-        // The creator can turn these off when starting the game
-        gameObj.allowReject = true;
-        gameObj.allowDiscardVote = true;
+        // The creator can change these when starting the game
+        Object.assign(gameObj, DEFAULT_OPTIONS);
         gameObj.votes = new hashmap.HashMap();
         gameObj.readyForNextRound = new hashmap.HashMap();
         gameObj.playerActivity = new hashmap.HashMap();
@@ -768,8 +777,8 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
     // Every player's page asks for each new round. `current` is the round they are on, so only the first to ask
     // once everyone is ready creates one. `decks` is the chosen deck titles, separated by commas, and `options`
-    // says whether players can reject questions and vote for a discard round. Both only matter for the first round.
-    function createRound(pram, current, decks, { allowReject = true, allowDiscardVote = true } = {}) {
+    // has any of DEFAULT_OPTIONS that the creator changed. Both only matter for the first round.
+    function createRound(pram, current, decks, options) {
         var gameInfo = getGameIndex(games, pram);
         if (!gameInfo.gameExists) return null;
         var gameObj = games[gameInfo.index];
@@ -788,7 +797,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
 
         // Any tom, dick or harry can make subsequent rounds as long as the round hasn't been created already
         if (mayCreate && current == gameObj.roundCount) {
-            if (initGame) Object.assign(gameObj, { allowReject, allowDiscardVote });
+            if (initGame) Object.assign(gameObj, DEFAULT_OPTIONS, options);
             if (!startRound(games, gameInfo, initGame)) return null;
             if (initGame) dealFirstCards(games, gameInfo);
         }
@@ -967,7 +976,7 @@ function createRules({ allCards, broadcastChange, shuffle = shuffleArray, now = 
         if (!setPlayerActive(gameObj, pram.playerName, active)) return null;
         endDiscardRound(games, gameInfo); // they may have been the last one to finish
         updateActivity(gameObj, pram.playerName, active ? 'Back' : 'Away');
-        // With one fewer to count, those who have rejected the question may now be more than half
+        // With one fewer to count, those who have rejected the question may now be enough
         if (gameObj.list.some(player => canRejectQuestion(gameObj, player))) replaceRejectedQuestion(games, gameInfo);
         return cloneRound(games, gameInfo, pram);
     }

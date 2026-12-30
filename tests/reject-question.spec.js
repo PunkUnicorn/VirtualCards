@@ -1,6 +1,6 @@
 const { test, expect, hold } = require('./support/game');
 
-// Players can swap a black card that most of them don't like.
+// Players can swap a black card they don't like, if they all agree. Games that need only half are in game-options.spec.js.
 
 test.describe('one blank', () => {
     test.use({ questions: ['Why ______?', 'Who is ______?', 'Where is ______?', 'When is ______?'] });
@@ -48,14 +48,16 @@ test.describe('one blank', () => {
         const cat = await newPlayer('Cat');
         await cat.joinGame(await alice.page.locator('#txtGameLink').inputValue());
         await expect(cat.waitingMessage).toBeVisible();
-        await expect(cat.rejectButton).toContainText('1 more needed');
+        await expect(cat.rejectButton).toContainText('2 more needed');
         await cat.rejectButton.click();
+        await expect(bob.rejectButton).toContainText('1 more needed');
+        await bob.rejectButton.click();
 
         const players = [alice, bob, cat];
         for (const player of players) {
             await expect(player.question).not.toHaveText(rejected);
             await expect(player.question).toBeVisible();
-            await expect(player.rejectButton).toHaveText(/^\s*Vote to reject question card \(2 votes needed\)$/);
+            await expect(player.rejectButton).toHaveText(/^\s*Vote to reject question card \(3 votes needed\)$/);
             for (const name of ['Alice', 'Bob', 'Cat']) await expect(player.scoreboardRow(name)).toContainText('New card');
         }
         await expect(cat.waitingMessage).toBeHidden();
@@ -73,7 +75,7 @@ test.describe('one blank', () => {
         for (const player of players) await expect(player.round).toHaveText('Round 2');
     });
 
-    test('the count goes up when enough people join', async ({ startGame, newPlayer }) => {
+    test('the count goes up when people join', async ({ startGame, newPlayer }) => {
         const { alice } = await startGame();
         await alice.rejectButton.click();
         await expect(alice.rejectButton).toContainText('1 more needed');
@@ -84,7 +86,7 @@ test.describe('one blank', () => {
             await player.joinGame(link);
             await expect(alice.scoreboardRow(name)).toBeVisible();
         }
-        await expect(alice.rejectButton).toContainText('2 more needed');
+        await expect(alice.rejectButton).toContainText('3 more needed');
     });
 
     test('a message says who voted to reject the card, and lets the others join in', async ({ startGame, newPlayer }) => {
@@ -109,7 +111,7 @@ test.describe('one blank', () => {
         await alice.rejectButton.click();
         for (const player of [bob, cat, dan]) {
             await expect(player.rejectNotice).toContainText('Alice voted to reject this question');
-            await expect(player.rejectNotice).toContainText('2 more votes needed');
+            await expect(player.rejectNotice).toContainText('3 more votes needed');
         }
         await expect(alice.rejectNotice).toBeHidden(); // she has voted
         await expect.poll(() => dan.page.evaluate(() => window.twisles)).toBe(1);
@@ -122,11 +124,13 @@ test.describe('one blank', () => {
 
         await bob.rejectTooButton.click();
         await expect(dan.rejectNotice).toContainText('Bob voted to reject this question');
-        await expect(dan.rejectNotice).toContainText('1 more vote needed');
+        await expect(dan.rejectNotice).toContainText('2 more votes needed');
         await expect.poll(() => dan.page.evaluate(() => window.twisles)).toBe(2);
         await expect(bob.rejectNotice).toBeHidden();
         await expect(bob.question).toHaveText(rejected);
 
+        await cat.rejectTooButton.click();
+        await expect(dan.rejectNotice).toContainText('1 more vote needed');
         await dan.rejectTooButton.click();
         for (const player of players) {
             await expect(player.question).not.toHaveText(rejected);
