@@ -346,6 +346,124 @@ test('an old game can be removed after a newer one already has been', () => {
     assert.deepStrictEqual(rules.getGameNames(), []);
 });
 
+// Ann and Bob in round 2, which is a discard round. One of two players is enough votes
+function startDiscardRound(options) {
+    const game = startGame(options);
+    game.rules.voteToDiscard(ann, true);
+    finishRound(game.rules, 1, [ann, bob]);
+    return game;
+}
+
+function finishRound(rules, roundCount, players) {
+    for (const player of players) {
+        rules.submitVote(player, 0);
+        rules.readyForNextRound(player, roundCount);
+    }
+    return rules.createRound(players[0], roundCount);
+}
+
+test('the next round is a discard round if half of the active players vote for it', () => {
+    const dan = { game: 'friday', playerName: 'dan' };
+    const eve = { game: 'friday', playerName: 'eve' };
+    const everyone = [ann, bob, cat, dan, eve];
+    const start = () => {
+        const { rules } = rulesWith();
+        rules.createGame(ann);
+        everyone.forEach(player => rules.joinGame(player));
+        rules.createRound(ann, 0, 'Test');
+        return rules;
+    };
+
+    const tooFew = start();
+    tooFew.voteToDiscard(ann, true);
+    assert.deepStrictEqual(tooFew.voteToDiscard(bob, true).discardVotes, { players: ['ann', 'bob'], needed: 3 });
+    assert.strictEqual(finishRound(tooFew, 1, everyone).isDiscardRound, false);
+    assert.strictEqual(tooFew.getPlayers('friday').discardVotes.players.length, 2, 'votes last until there is a discard round');
+
+    // With one player away, two of four is exactly half
+    const enough = start();
+    enough.voteToDiscard(ann, true);
+    enough.voteToDiscard(bob, true);
+    assert.strictEqual(enough.setActive(eve, false).isDiscardRound, false, 'this round carries on');
+    const round = finishRound(enough, 1, [ann, bob, cat, dan]);
+    assert.deepStrictEqual([round.isDiscardRound, round.question, round.roundCount], [true, 'Discard these cards:', 2]);
+    assert.deepStrictEqual(enough.getPlayers('friday').discardVotes.players, []);
+});
+
+test('a discard vote can be taken back, and does not hide what the player last did', () => {
+    const { rules, activity } = startGame();
+    answerWithFirstCard(rules, ann);
+
+    assert.strictEqual(rules.voteToDiscard(ann, true).activity[0].lastActivity, 'Answered');
+    assert.strictEqual(activity.at(-1), 'ann DiscardVote');
+    assert.deepStrictEqual(rules.voteToDiscard(ann, false).discardVotes.players, []);
+    assert.strictEqual(rules.voteToDiscard(cat, true), null, 'not in the game');
+    assert.strictEqual(finishRound(rules, 1, [ann, bob]).isDiscardRound, false);
+});
+
+test('in a discard round players swap any number of cards or none, then a normal round starts', () => {
+    const { rules } = startDiscardRound({ questions: ['First ______.', 'Second ______.'] });
+    assert.strictEqual(rules.submitAnswer(ann, ['answer 0']), null);
+    assert.strictEqual(rules.submitVote(ann, 0), false);
+    assert.strictEqual(rules.voteToDiscard(ann, true), null);
+
+    const before = rules.getRound(ann).heldCards;
+    const waiting = rules.discard(ann, before.slice(0, 3));
+    assert.deepStrictEqual([waiting.roundCount, waiting.haveSubmitted, waiting.haveScores], [2, true, false]);
+    assert.deepStrictEqual(waiting.heldCards.slice(3), before.slice(3));
+    assert.ok(before.slice(0, 3).every(card => !waiting.heldCards.includes(card)));
+    assert.strictEqual(rules.discard(ann, before.slice(3)), null, 'only once');
+
+    const bobsCards = rules.getRound(bob).heldCards;
+    const next = rules.discard(bob, []);
+    assert.deepStrictEqual([next.roundCount, next.isDiscardRound, next.question], [3, false, 'Second ______.']);
+    assert.deepStrictEqual(next.heldCards, bobsCards);
+    assert.deepStrictEqual(scores(rules), [2, 0], 'round 1 was only counted once');
+    assert.strictEqual(rules.discard(ann, []), null, 'not in a normal round');
+});
+
+test('a discard round does not wait for a player who goes away', () => {
+    const { rules } = startDiscardRound();
+    rules.discard(ann, []);
+    assert.strictEqual(rules.setActive(bob, false).roundCount, 3);
+});
+
+test('someone who joins during a discard round takes part in it', () => {
+    const { rules } = startDiscardRound();
+    rules.discard(ann, []);
+    rules.joinGame(cat);
+    assert.deepStrictEqual(rules.getRound(cat).players.list, ['ann', 'bob', 'cat']);
+    assert.strictEqual(rules.discard(bob, []).roundCount, 2, 'Cat has not finished');
+
+    const next = rules.discard(cat, ['answer 0']);
+    assert.deepStrictEqual([next.roundCount, next.isActive], [3, true]);
+});
+
+test('a discard round with everybody away carries on when somebody comes back', () => {
+    const { rules } = startDiscardRound();
+    rules.setActive(ann, false);
+    assert.strictEqual(rules.setActive(bob, false).roundCount, 2);
+    rules.setActive(ann, true);
+    assert.strictEqual(rules.discard(ann, []).roundCount, 3);
+});
+
+test('there is no discard round once the questions have run out', () => {
+    const { rules } = startGame({ questions: ['Only ______.'] });
+    rules.voteToDiscard(ann, true);
+    assert.strictEqual(finishRound(rules, 1, [ann, bob]), null);
+    assert.strictEqual(rules.getRound(ann).roundCount, 1);
+});
+
+test('cards nobody holds are used again when the pile runs out', () => {
+    const { rules } = startDiscardRound({ answers: 32 });
+    rules.discard(ann, rules.getRound(ann).heldCards); // uses 30
+    rules.discard(bob, rules.getRound(bob).heldCards); // needs 10 more
+
+    const hands = [ann, bob].flatMap(player => rules.getRound(player).heldCards);
+    assert.ok(hands.every(card => typeof card === 'string'), 'no empty cards');
+    assert.strictEqual(new Set(hands).size, 20, 'nobody holds the same card');
+});
+
 // Ann's game with her own cards, in round 1 with Bob
 function startGameWithCustomCards(cards, options) {
     const { rules } = rulesWith(options);
@@ -428,4 +546,25 @@ test('custom cards are tidied, and refused if they could not be played', () => {
     assert.match(rules.setCustomCards(ann, { answers: numbered(201) }).problem, /up to 200/);
     assert.match(rules.setCustomCards(ann, { answers: ['x'.repeat(201)] }).problem, /too long/);
     assert.match(rules.setCustomCards(ann, { questions: ['_ '.repeat(11)] }).problem, /up to 10 blanks/);
+});
+
+test('a question cannot be rejected in a discard round, or lose its votes to one', () => {
+    const { rules } = startDiscardRound();
+    const round = rules.getRound(ann);
+    assert.deepStrictEqual([round.rejection.allowed, round.questionNumber], [false, null]);
+    assert.strictEqual(rules.rejectQuestion(ann, null), null);
+
+    rules.discard(ann, []);
+    const next = rules.discard(bob, []);
+    assert.strictEqual(next.rejection.allowed, true);
+    rules.rejectQuestion(ann, next.questionNumber);
+    assert.strictEqual(rules.rejectQuestion(bob, next.questionNumber).roundCount, 3);
+});
+
+test('a card given back when its question is rejected is not also dealt from a reused pile', () => {
+    // 20 held and 1 spare, so Ann's answer takes the last card and Bob's needs the pile again
+    const { rules } = startGame({ answers: 21, questions: ['One ______.', 'Two ______.', 'Three ______ ______ ______.'] });
+    answerWithFirstCard(rules, ann);
+    answerWithFirstCard(rules, bob);
+    assert.ok(!rules.getRound(bob).heldCards.includes('answer 0'), 'Ann may still get this back');
 });

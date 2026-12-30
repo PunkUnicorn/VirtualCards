@@ -356,6 +356,13 @@ function createRequestHandler({ allCards, rules, live }) {
         else res.end();
     }
 
+    function voteToDiscard(reqObj, res) {
+        var pram = preamble(reqObj);
+        var players = pram.isOk && rules.voteToDiscard(pram, getVote(reqObj) === true);
+        if (players) sendJson(res, players);
+        else res.end();
+    }
+
     function submitVote(reqObj, res) {
         var pram = preamble(reqObj);
         if (pram.isOk && rules.submitVote(pram, getVote(reqObj))) {
@@ -435,6 +442,7 @@ function createRequestHandler({ allCards, rules, live }) {
             case '/SubmitAnswer': return submitAnswer(reqObj, res);
             case '/RejectQuestion': return rejectQuestion(reqObj, res);
             case '/Discard':      return discard(reqObj, res);
+            case '/VoteToDiscard': return voteToDiscard(reqObj, res);
             case '/SubmitVote':   return submitVote(reqObj, res);
             case '/UpdateRound':  return updateRound(reqObj, res);
             case '/NextRound':    return nextRound(reqObj, res);

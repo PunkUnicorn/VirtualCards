@@ -84,6 +84,7 @@ test('the round as a player sees it', async t => {
     assert.strictEqual(typeof createdOn, 'number');
     assert.strictEqual(heldCards.length, 10);
     assert.deepStrictEqual(rest, {
+        isDiscardRound: false,
         question: 'I like ______.',
         questionBlankCount: 1,
         questionNumber: 1,
@@ -146,16 +147,29 @@ test('a full round', async t => {
     assert.deepStrictEqual((await asJson(get(port, '/Players?' + as(ANN)))).activity.map(a => a.score), [0, 2]);
 });
 
-test('/Discard swaps cards without answering', async t => {
+test('/VoteToDiscard and /Discard', async t => {
     const { port, round } = await startGame(t);
+    const discard = (player, cards) =>
+        get(port, '/Discard?' + as(player) + '&Cards=' + encodeURIComponent(JSON.stringify(cards)));
 
-    const after = await asJson(get(port, '/Discard?' + as(ANN) + '&Cards=' +
-        encodeURIComponent(JSON.stringify(round.heldCards.slice(0, 2)))));
+    assert.strictEqual((await discard(ANN, [])).body, '', 'refused in a normal round');
+    assert.strictEqual((await get(port, '/VoteToDiscard?Vote=true&' + as(CAT))).body, '');
+    assert.strictEqual((await get(port, '/VoteToDiscard')).body, '');
 
-    assert.strictEqual(after.haveSubmitted, false);
-    assert.strictEqual(after.heldCards.length, 10);
+    // The same reply as /Players
+    const voted = await asJson(get(port, '/VoteToDiscard?Vote=true&' + as(ANN)));
+    assert.deepStrictEqual([voted.list, voted.discardVotes], [[ANN, BOB], { players: [ANN], needed: 1 }]);
+
+    for (const player of [ANN, BOB]) {
+        await get(port, '/SubmitVote?Vote=0&' + as(player));
+        await get(port, '/NextRound?Current=1&' + as(player));
+    }
+    assert.strictEqual((await asJson(get(port, '/CreateRound?Current=1&' + as(ANN), 'POST'))).isDiscardRound, true);
+
+    const after = await asJson(discard(ANN, round.heldCards.slice(0, 2)));
+    assert.deepStrictEqual([after.roundCount, after.haveSubmitted], [2, true]);
     assert.deepStrictEqual(after.heldCards.slice(2), round.heldCards.slice(2));
-    assert.ok(!after.heldCards.includes(round.heldCards[0]));
+    assert.strictEqual((await asJson(discard(BOB, []))).roundCount, 3);
 });
 
 test('/RejectQuestion swaps the question when both players want to', async t => {

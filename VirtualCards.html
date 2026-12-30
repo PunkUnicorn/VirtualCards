@@ -73,6 +73,14 @@
                                 }
                                 break;
 
+                            // The last player to finish a discard round starts the next one
+                            case 'Discarded':
+                                if (gameObj.o.haveSubmitted || answerInFlight || !gameObj.o.isActive) {
+                                    keepVote = false;
+                                    triggerRefresh = true;
+                                }
+                                break;
+
                             case 'Voted':
                                 if (gameObj.o.haveVoted)
                                     triggerRefresh = true;
@@ -157,8 +165,7 @@
                 $('#soundOn').toggle(soundOn);
                 $('#soundOff').toggle(!soundOn);
                 
-                $('#btnResetSelection').hide();
-				$('#btnDiscard').hide();
+                $('.finish-discard-btn').hide();
                 $('.wait-for-submit').hide();
                 $('.wait-for-kick').hide();
             }
@@ -229,8 +236,8 @@
                 <div style="text-align: center; font-size: smaller;"><p  style="font-size: smaller;"><i style="font-size: smaller ;margin-right: 15px;">Any glitches, press F5 to refresh the page</i></p></div>
                 <div id='CardHolder' class='w3-card-16 card-area w3-col w3-container m6 w3-animate-opacity w3-slim'>
                     <div id='buttonHolder' class='w3-right'>
-                        <button id='btnResetSelection' class='w3-btn w3-khaki w3-animate-opacity' onclick='onClickResetSelection(event, gameObj, passName, playerName)'>Reset <span class='fa fa-eraser'> </span></button>
-                        <button class='w3-btn submit-answer-btn w3-purple w3-animate-opacity' onclick='onSubmitAnswer(gameObj, passName, playerName); putQuestoinsInView();'>Submit <span class='fa fa-paper-plane'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>                        
+                        <button class='w3-btn submit-answer-btn w3-purple w3-animate-opacity' onclick='onSubmitAnswer(gameObj, passName, playerName); putQuestoinsInView();'>Submit <span class='fa fa-paper-plane'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>
+                        <button class='w3-btn finish-discard-btn w3-purple w3-animate-opacity' style='display:none' onclick='onFinishDiscarding(gameObj, passName, playerName)'><span class='finish-discard-text'></span> <span class='fa fa-trash-o'> </span></button>
                     </div>
                 </div>
                 <div id='QuestionsAndAnswers' class='w3-card-16 card-area w3-container w3-col m5 w3-black w3-padding-medium w3-animate-opacity'>
@@ -239,6 +246,7 @@
                         <div id ='txtQuestion' class ='w3-large'></div>
                         <br />
                         <button class='w3-btn submit-answer-btn w3-purple w3-animate-opacity w3-right' onclick='onSubmitAnswer(gameObj, passName, playerName)'>Submit <span class='fa fa-paper-plane'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>
+                        <button class='w3-btn finish-discard-btn w3-purple w3-animate-opacity w3-right' style='display:none' onclick='onFinishDiscarding(gameObj, passName, playerName)'><span class='finish-discard-text'></span> <span class='fa fa-trash-o'> </span></button>
                     </div>
                     <div id='divAnswersArea' class='w3-padding-16'>
                         <div id='txtAnswers' class ='w3-medium'><div> </div></div>
@@ -281,7 +289,7 @@
                         <button id='btnActivity' class='w3-btn w3-white w3-center' onclick='onActivityClick(event, gameObj, passName, playerName)'><span class='activity-btn w3-small fa fa-hourglass-o'></span> </button>
                         <button id='btnReject' style='display:none' class='w3-btn w3-black' onclick='onRejectQuestion(gameObj, passName, playerName)'><span class='fa fa-thumbs-down'></span> <span id='txtReject'></span></button>
                         <button id='btnKick' class='w3-btn w3-white w3-left w3-animate-opacity' onclick='onBooOutDouchebag(event, gameObj, passName, playerName)'><span class='activity-btn w3-small fa fa-hourglass-o'></span> Force</button>
-						<button id='btnDiscard' class='w3-btn w3-light-red w3-animate-opacity' onclick='onDiscard(event, gameObj, passName, playerName); putQuestoinsInView();'>Discard Selected Cards <span class='fa fa-trash-o'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>
+                        <button id='btnDiscardVote' class='w3-btn w3-white w3-animate-opacity' style='display:none' onclick='onDiscardVote(gameObj, passName, playerName)'><span class='w3-small fa fa-trash-o'></span> <span id='txtDiscardVote'></span></button>
                         <div class='w3-padding-xlarge'>
                             <br />
                             <label for='txtGameLink'>Game link to invite players</label>
@@ -450,10 +458,6 @@
 
             cardUi.onCardSelect(ev, gameObj, cardSelection, negociateSelection)
 
-            var anySelected = ($('.card-selected').length > 0) ? true : false;
-            $('#btnResetSelection').toggle(anySelected);
-			$('#btnDiscard').toggle(anySelected);
-
             if (!selectionChanged) return;
 
             drawQuestion(gameObj, cardSelection);
@@ -463,7 +467,7 @@
         }
 
         function onActivityChangeSuccess(cardSelection, gameObj, passName, playerName, xmlhttp) {
-            gameObj.o = JSON.parse(xmlhttp.responseText);
+            // The reply is not stored: the refresh has to see for itself whether the round has changed
             getRefreshed(cardSelection, gameObj, passName, playerName, true);
         }
 
@@ -521,15 +525,13 @@
 
         }
 
-        function onClickResetSelection(event, gameObj, passName, playerName) {
-            $('#btnResetSelection').hide();
+        function clearCardSelection(gameObj) {
             var target = $('.card-selected');
             cardUi.setCardSelectionEffects(target, false);
             target.toggleClass('card-selected', false);
             cardSelection = [];
 
             drawQuestion(gameObj, cardSelection);
-            playCardSound();
         }
 
         function getScoreCharmHtml() {
@@ -579,7 +581,9 @@
                 activityStr += '<tr onclick="onBlameClick(event, gameObj, passName, playerName)"><td class="blame-name" id="blame' + player + '">' + cardUi.escapeHtml(displayName) + '</td>';
 
                 var activity = gameObj.blame.activity[player];
-                activityStr += '<td>' + gameObj.blame.activity[player].lastActivity + '</td>';
+                var wantsDiscard = gameObj.blame.discardVotes.players.indexOf(gameObj.blame.list[player]) > -1;
+                activityStr += '<td>' + gameObj.blame.activity[player].lastActivity
+                    + (wantsDiscard ? ' <span class="fa fa-trash-o" title="Wants to discard answer cards"></span>' : '') + '</td>';
 
                 var diff = now.getTime() - gameObj.blame.activity[player].lastActivityOn;
                 if  (diff < 0) diff = 0;
@@ -591,6 +595,37 @@
             }
             activityStr += '</table>';
             $('#txtBlame').html(activityStr);
+            drawDiscardVote(gameObj, playerName);
+        }
+
+        function haveVotedToDiscard(gameObj, playerName) {
+            return gameObj.blame.discardVotes.players.indexOf(playerName) > -1;
+        }
+
+        function drawDiscardVote(gameObj, playerName) {
+            var votes = gameObj.blame.discardVotes;
+            var missing = votes.needed - votes.players.length;
+            $('#txtDiscardVote').text((haveVotedToDiscard(gameObj, playerName) ? 'Cancel my vote to discard answer cards' : 'Vote to discard answer cards')
+                + (missing <= 0 ? ' (discard round next)' :
+                    votes.players.length > 0 ? ' (' + missing + ' more needed)' :
+                    ' (' + missing + (missing == 1 ? ' vote needed)' : ' votes needed)')));
+
+            // Not from gameObj.o.isActive, which is false for someone waiting to join in with the next round
+            var me = gameObj.blame.activity[gameObj.blame.list.indexOf(playerName)];
+            $('#btnDiscardVote').toggle(!!me && me.isActive && !gameObj.o.isDiscardRound);
+        }
+
+        function onDiscardVote(gameObj, passName, playerName) {
+            if (soundOn) setTimeout(function() { if (soundOn) $("#sndClank").trigger('stop').trigger('play'); }, 0);
+
+            var onSuccess = function(cardSelection, gameObj, passName, playerName, xmlhttp) {
+                if (xmlhttp.responseText.length == 0) return; // refused, because the round has just changed
+                gameObj.blame = JSON.parse(xmlhttp.responseText);
+                drawPlayers(gameObj, playerName);
+            };
+            cardApi.sendSomething(cardSelection, '/VoteToDiscard?Game=' + encodeURIComponent( passName )
+                + '&Player=' + encodeURIComponent( playerName )
+                + '&Vote=' + !haveVotedToDiscard(gameObj, playerName), function() {}, onSuccess, gameObj, passName, playerName);
         }
 
         function fetchPlayers(gameObj, passName, playerName) {
@@ -674,10 +709,10 @@
 
             if (gameObj.o.game != passName) return;
 
-            // Cards picked for a question that has been rejected are not an answer to the next one
+            // Cards picked for one question, or picked to discard, are not an answer to the next one
             // (the earlier question is unknown on the first draw, and when redrawing without asking the server)
             if (typeof priorRound.questionNumber != 'undefined' && priorRound.questionNumber != gameObj.o.questionNumber) {
-                if (cardSelection.length > 0) onClickResetSelection(null, gameObj, passName, playerName);
+                if (cardSelection.length > 0) clearCardSelection(gameObj);
                 $('#divQuestionArea').removeClass('card-spin'); // so that drawRound() spins the new question
             }
             if (typeof priorRound.roundCount != 'undefined' && priorRound.roundCount != gameObj.o.roundCount) {
@@ -714,7 +749,6 @@
 
                 if (!gameObj.o.haveSubmitted) {
                     drawQuestion(gameObj, cardSelection);
-                    $('#btnResetSelection, #btnDiscard').toggle(cardSelection.length > 0);
 
                     //draw attention to the new question
                     const pauseForDramaticEffect = 500;
@@ -845,7 +879,7 @@
 
                 if (gameObj.o.haveSubmitted && !gameObj.o.haveVoted && !gameObj.o.canVoteYet) {
                     $('.gavelbtn-selected').hide();
-                    $('#txtNextRoundBlame').text('...waiting for others to answer');
+                    $('#txtNextRoundBlame').text(gameObj.o.isDiscardRound ? '...waiting for others to discard' : '...waiting for others to answer');
                     $('#txtNextRoundBlame').show();
                 }
 
@@ -988,7 +1022,8 @@
             currentVoteSelection = 'ansNumber' + votedFor;
 
             var onSuccess = function(cardSelection, gameObj, passName, playerName, xmlhttp) {
-                onClickResetSelection(null, gameObj, passName, playerName);
+                clearCardSelection(gameObj);
+                playCardSound();
                 getRefreshed(cardSelection, gameObj, passName, playerName, true, true, function() { voteInFlight = false; });
             };
             // Offer every answer again, so the player can try again
@@ -1007,22 +1042,25 @@
 									function() {}, onSuccess, gameObj, passName, playerName, onFailure);
         };
 
-        function onDiscard(event, gameObj, passName, playerName) {
-			var beforeSend_BlankFunction = function() {};
-            var onSuccess = function(cardSelection, gameObj, passName, playerName, xmlhttp) {
-                onClickResetSelection(null, gameObj, passName, playerName);
-                getRefreshed(cardSelection, gameObj, passName, playerName, true, true);
+        // Ends the discard round for this player. With no cards picked, they keep them all
+        function onFinishDiscarding(gameObj, passName, playerName) {
+            if (!gameObj.o.isActive || gameObj.o.haveSubmitted || answerInFlight) return;
+            answerInFlight = true;
+
+            if (soundOn) setTimeout(function() {if (soundOn) $("#sndSubmit").trigger('stop').trigger('play');},0);
+
+            var onSuccess = function(cardSelection, gameObj, passName, playerName) {
+                clearCardSelection(gameObj);
+                getRefreshed(cardSelection, gameObj, passName, playerName, false, true, function() { answerInFlight = false; });
             };
-			
-			cardApi.sendSomething(cardSelection, '/Discard?Game='
-                                    + encodeURIComponent( passName )
-                                    + '&Player='
-                                    + encodeURIComponent( playerName )
-									+ '&Cards='
-									+ encodeURIComponent( JSON.stringify(cardSelection)),
-									beforeSend_BlankFunction, onSuccess, gameObj, passName, playerName);
-		};
-		
+            var onFailure = function() { answerInFlight = false; };
+
+            cardApi.sendSomething(cardSelection, '/Discard?Game=' + encodeURIComponent( passName )
+                + '&Player=' + encodeURIComponent( playerName )
+                + '&Cards=' + encodeURIComponent( JSON.stringify(cardSelection) ),
+                function() {}, onSuccess, gameObj, passName, playerName, onFailure);
+        }
+
         function onSubmitAnswer(gameObj, passName, playerName) {
             if (!gameObj.o.isActive) return;
             if (gameObj.o.haveSubmitted || gameObj.o.haveVoted || answerInFlight) return;
@@ -1036,7 +1074,8 @@
             var onSuccess = function(cardSelection, gameObj, passName, playerName, xmlhttp) {
                 //$('#txtQuestion').html('');
                 //$('#txtAnswers').html('');
-                onClickResetSelection(null, gameObj, passName, playerName);
+                clearCardSelection(gameObj);
+                playCardSound();
                 getRefreshed(cardSelection, gameObj, passName, playerName, false, true, function() { answerInFlight = false; });
                 $('.wait-for-submit').hide();
             };
@@ -1086,6 +1125,14 @@
 
         function drawQuestion(gameObj, cardSelection) {
             $('#txtQuestion').html(fillQuestion(gameObj, cardSelection));
+
+            if (gameObj.o.isDiscardRound) {
+                var count = cardSelection.length;
+                $('.finish-discard-text').text(count == 0 ? 'Keep all my cards' : count == 1 ? 'Discard 1 card' : 'Discard ' + count + ' cards');
+                var isTakingPart = gameObj.o.isActive && gameObj.o.players.list.indexOf(playerName) > -1;
+                $('.finish-discard-btn').toggle(isTakingPart && !gameObj.o.haveSubmitted);
+                return;
+            }
 
             var isAnyCountAllowed = (cardSelection.length > 0 && gameObj.o.questionBlankCount == -1);
             if (!isAnyCountAllowed && !isEveryBlankFilled(gameObj, cardSelection)) {
