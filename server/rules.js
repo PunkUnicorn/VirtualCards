@@ -471,7 +471,7 @@ const DEFAULT_OPTIONS = { allowReject: true, rejectNeeds: 'everyone', allowDisca
 //
 // In the functions returned, `pram` is { game, playerName }. The ones that return the round return it as that
 // player sees it, or null if they can't do that.
-function createRules({ allCards, broadcastChange, carryOnAfter = 60 * 1000, shuffle = shuffleArray, now = Date.now }) {
+function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuffle = shuffleArray, now = Date.now }) {
     const games = []; // null where an old game was purged, so that other positions do not move
 
     // A game's own cards are numbered from where the shared decks end, and are never added to the shared decks

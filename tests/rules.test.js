@@ -749,9 +749,9 @@ test('those waiting can carry on without a player, once at least half of them ar
     clock.time += 5000;
     answerWithFirstCard(rules, bob);
     const { step, ...rest } = holdUp(ann);
-    assert.deepStrictEqual(rest, { players: ['cat'], showIn: 60000 });
+    assert.deepStrictEqual(rest, { players: ['cat'], showIn: 30000 });
     assert.strictEqual(holdUp(cat), null, 'it is Cat they are waiting for');
-    clock.time += 70000;
+    clock.time += 30000;
     assert.strictEqual(holdUp(bob).showIn, 0);
 
     assert.strictEqual(rules.carryOnWithout(cat, step, ['cat']), null);

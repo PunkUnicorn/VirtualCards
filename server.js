@@ -24,8 +24,8 @@ console.log('http://www.chris.com/ascii/');
 
 // How long someone can be gone before the game stops waiting for them, and how long nothing has to happen before
 // those waiting can choose to carry on without someone who is still there
-const awayAfter = (Number(process.env.SECONDS_UNTIL_AWAY) || 20) * 1000;
-const carryOnAfter = (Number(process.env.SECONDS_UNTIL_CARRY_ON) || 60) * 1000;
+const awayAfter = (Number(process.env.SECONDS_UNTIL_AWAY) || 15) * 1000;
+const carryOnAfter = (Number(process.env.SECONDS_UNTIL_CARRY_ON) || 30) * 1000;
 
 const rules = createRules({ allCards, broadcastChange: live.broadcastChange, carryOnAfter });
 setInterval(rules.purgeOldGames, threeHOURS);

@@ -49,8 +49,8 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 
 Nobody waits for a player who is away. There are three ways to be away, and they differ in how a player comes back:
 
-- **They left the page.** The server asks every game page "are you there?" and the page answers with `/StillHere`. After 20 seconds without an answer the player is away (`SECONDS_UNTIL_AWAY` changes this). Opening the page again brings them back by itself.
-- **Others carried on without them.** Once nothing has happened for 60 seconds (`SECONDS_UNTIL_CARRY_ON`), and at least half of the active players are waiting for the rest, those waiting get a "Carry on without them" button (`/CarryOn`). The player clicks to come back.
+- **They left the page.** The server asks every game page "are you there?" and the page answers with `/StillHere`. After 15 seconds without an answer the player is away (`SECONDS_UNTIL_AWAY` changes this). Opening the page again brings them back by itself.
+- **Others carried on without them.** Once nothing has happened for 30 seconds (`SECONDS_UNTIL_CARRY_ON`), and at least half of the active players are waiting for the rest, those waiting get a "Carry on without them" button (`/CarryOn`). The player clicks to come back.
 - **They paused, or someone used Force** in the player list (`/Active`). The player clicks to come back.
 
 Someone who comes back once others have voted joins in with the next round (`isReturning`), so that nobody has to go back a step. If the player who goes away was the last not ready for the next round, the server starts it.
