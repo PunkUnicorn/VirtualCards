@@ -652,6 +652,84 @@ test('cards nobody holds are used again when the pile runs out', () => {
     assert.strictEqual(new Set(hands).size, 20, 'nobody holds the same card');
 });
 
+// Ann and Bob start with only just enough answers, then more join than there are cards for
+function startCrowdedGame({ latecomers, ...options }) {
+    const { rules } = startGame({ answers: 22, ...options });
+    const late = Array.from({ length: latecomers }, (_, i) => ({ game: 'friday', playerName: 'late' + i }));
+    late.forEach(player => rules.joinGame(player));
+    return { rules, players: [ann, bob, ...late] };
+}
+
+function checkHands(rules, players) {
+    for (const player of players) {
+        const { heldCards } = rules.getRound(player);
+        assert.ok(heldCards.every(card => typeof card === 'string'), player.playerName + ' has no empty cards');
+        assert.strictEqual(new Set(heldCards).size, 10, player.playerName + ' has ten different cards');
+    }
+}
+
+test('more copies of the cards are shuffled in when too many players join', () => {
+    // 80 cards from a deck of 22, so a second copy is not enough either
+    const { rules, players } = startCrowdedGame({ latecomers: 6 });
+    checkHands(rules, players);
+});
+
+test('nobody is dealt a second copy while there are cards that nobody holds', () => {
+    const { rules, players } = startCrowdedGame({ latecomers: 1, answers: 30 });
+    const hands = players.flatMap(player => rules.getRound(player).heldCards);
+    assert.strictEqual(new Set(hands).size, 30);
+});
+
+test('nobody ends up with two of the same card after playing, discarding or a rejected question', () => {
+    // Shuffled, and repeated, because which copies turn up is random
+    for (let i = 0; i < 50; i++) {
+        const { rules, players } = startCrowdedGame({ latecomers: 3, answers: 24, questions: ['______ and ______.', 'Two ______.', 'Three ______.'] });
+        const before = rules.getRound(ann).heldCards;
+        rules.submitAnswer(ann, before.slice(0, 2));
+        checkHands(rules, players);
+
+        players.forEach(player => rules.setActive(player, true));
+        players.forEach(player => rules.rejectQuestion(player, 1));
+        assert.strictEqual(rules.getRound(ann).question, 'Two ______.');
+        assert.deepStrictEqual(rules.getRound(ann).heldCards, before, 'Ann gets her cards back');
+
+        players.forEach(player => rules.voteToDiscard(player, true));
+        players.forEach(player => answerWithFirstCard(rules, player));
+        finishRound(rules, 1, players);
+        assert.strictEqual(rules.getRound(ann).isDiscardRound, true);
+        players.forEach(player => rules.discard(player, rules.getRound(player).heldCards));
+        checkHands(rules, players);
+    }
+});
+
+test('playing again after too many joined deals everyone a full hand', () => {
+    const { rules, players } = startCrowdedGame({ latecomers: 3, questions: ['One ______.'] });
+    finishRound(rules, 1, [ann, bob]);
+    assert.strictEqual(rules.playAgain(ann).roundCount, 1);
+    checkHands(rules, players);
+});
+
+test('two players can play the same card, and the vote goes to the one voted for', () => {
+    const { rules, players } = startCrowdedGame({ latecomers: 1 });
+    const cat = players[2];
+    finishRound(rules, 1, [ann, bob]);
+    rules.setActive(cat, true);
+
+    const shared = rules.getRound(cat).heldCards.find(card => rules.getRound(ann).heldCards.includes(card));
+    assert.ok(shared, 'Ann and the latecomer hold the same card');
+    const before = scores(rules);
+    rules.submitAnswer(ann, [shared]);
+    rules.submitAnswer(cat, [shared]);
+    const round = answerWithFirstCard(rules, bob);
+    assert.deepStrictEqual([round.players.submitted[0], round.players.submitted[2]], [[shared], [shared]]);
+    assert.strictEqual(round.canVoteYet, true);
+
+    players.forEach(player => rules.submitVote(player, 2));
+    players.forEach(player => rules.readyForNextRound(player, 2));
+    rules.createRound(ann, 2);
+    assert.deepStrictEqual(scores(rules).map((score, i) => score - before[i]), [0, 0, 3]);
+});
+
 // Ann's game with her own cards, in round 1 with Bob
 function startGameWithCustomCards(cards, options) {
     const { rules } = rulesWith(options);

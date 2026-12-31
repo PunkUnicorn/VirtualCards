@@ -133,19 +133,33 @@ function deckIsSelected(cardsObj, selectedDecks, cardIndex) {
  |___/
  */
 
-function getWhiteCard(games, gameInfo) {
+// The next answer card that isn't already in this hand, because a player's cards are told apart by their text.
+// Two players can hold the same card, but only once there are not enough to go round
+function getWhiteCard(games, gameInfo, hand) {
     var gameObj = games[gameInfo.index];
-    if (gameObj.whiteCardIndex >= gameObj.whiteCards.length) reuseWhiteCards(gameObj);
-    return games[gameInfo.index].whiteCards[ games[gameInfo.index].whiteCardIndex++ ];
+    var findCard = () => gameObj.whiteCards.findIndex((card, i) => i >= gameObj.whiteCardIndex && !hand.includes(card));
+
+    var position = findCard();
+    if (position == -1) {
+        reuseWhiteCards(gameObj);
+        position = findCard();
+    }
+    // Swapped with the next card, so that one passed over stays in the pile for somebody else
+    var card = gameObj.whiteCards[position];
+    gameObj.whiteCards[position] = gameObj.whiteCards[gameObj.whiteCardIndex];
+    gameObj.whiteCards[gameObj.whiteCardIndex++] = card;
+    return card;
 }
 
 // The pile has run out, so shuffle everything that nobody is holding into a new one. Cards played on this question
-// are left out, because rejecting it gives them back
+// are left out, because rejecting it gives them back. If that leaves nothing, too many players have joined for the
+// chosen decks, so shuffle in another copy of every card. findDeckProblem() makes sure that is more than one hand
 function reuseWhiteCards(gameObj) {
     var played = [...gameObj.playedCards.values()].flat().map(([card]) => card);
     var held = new Set([...gameObj.heldCards.values().flat(), ...played]);
-    var unused = [...new Set(gameObj.whiteCards)].filter(card => !held.has(card));
-    gameObj.whiteCards = gameObj.whiteCards.concat(shuffleArray(unused));
+    var allCards = [...new Set(gameObj.whiteCards)];
+    var unused = allCards.filter(card => !held.has(card));
+    gameObj.whiteCards = gameObj.whiteCards.concat(shuffleArray(unused.length > 0 ? unused : allCards));
 }
 
 /*
@@ -219,15 +233,7 @@ function dealPlayerCards(games, gameInfo, heldCards, player) {
     var cardArray = [];
     heldCards.set(player, cardArray); // before dealing, so that a reused pile leaves out what has been dealt so far
     for (var i = 0; i < TENCARDS; i++) {
-        var cardToAdd = getWhiteCard(games, gameInfo);
-        if (typeof cardToAdd == 'undefined') {
-
-
-            // HAVE RUN OUT OF CARDS
-
-
-        }
-        cardArray.push(cardToAdd);
+        cardArray.push(getWhiteCard(games, gameInfo, cardArray));
     }
 };
 
@@ -557,7 +563,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         var swaps = [];
         for (var removeThisIndexFromHeldCards in removeIndexesIndexes) {
             //console.log('remove this index from heldCardsIndexes' + removeIndexesIndexes[removeThisIndexFromHeldCards]);
-            var newCard = getWhiteCard(games, gameInfo);
+            var newCard = getWhiteCard(games, gameInfo, heldCardsIndexes);
             var [oldCard] = heldCardsIndexes.splice(removeIndexesIndexes[removeThisIndexFromHeldCards], 1, newCard);
             swaps.push([oldCard, newCard]);
         }
@@ -573,7 +579,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
                 var position = hand.indexOf(drawn);
                 if (position == -1) continue; // discarded since
                 hand[position] = played;
-                if (typeof drawn != 'undefined') gameObj.whiteCards.push(drawn);
+                gameObj.whiteCards.push(drawn);
             }
         });
         gameObj.playedCards.clear();
@@ -1015,10 +1021,6 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         if (!rightCardsSubmitted && !anyCardsAllowed) return null;
 
         var submitted = gameObj.round.players.submitted;
-        for (var s in submitted) {
-            if (JSON.stringify(submitted[s]) == cardsSubmitted) return null;
-        }
-
         updateActivity(gameObj, pram.playerName, 'Answered');
 
         submitted[gameObj.list.indexOf(pram.playerName)] = JSON.parse( JSON.stringify(cardsSubmitted) );
