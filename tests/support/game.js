@@ -138,6 +138,9 @@ class Player {
         this.finishDiscardButton = page.locator('#divQuestionArea .finish-discard-btn');
         this.carryOnNotice = page.locator('#carryOnNotice');
         this.carryOnButton = page.getByRole('button', { name: 'Carry on without them' });
+        this.gameOver = page.locator('#gameOver');
+        this.finalScores = page.locator('#txtFinalScores tr');
+        this.playAgainButton = page.getByRole('button', { name: 'Play again' });
         this.returnButton = page.locator('#notPlayingConfirm');
         this.status = page.locator('#txtNextRoundBlame');
     }

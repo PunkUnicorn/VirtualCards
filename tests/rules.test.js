@@ -1,8 +1,11 @@
 // Tests for the game rules, played by calling them. No server or browser needed.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const hashmap = require('../hashmap-2.0.4/hashmap');
-const { createRules, countBlanks, threeHOURS } = require('../server/rules');
+const { createRules, countBlanks, threeHOURS, PRIZES, LAST_PRIZE } = require('../server/rules');
 
 const ann = { game: 'friday', playerName: 'ann' };
 const bob = { game: 'friday', playerName: 'bob' };
@@ -504,11 +507,139 @@ test('a discard round with everybody away carries on when somebody comes back', 
     assert.strictEqual(rules.discard(ann, []).roundCount, 3);
 });
 
-test('there is no discard round once the questions have run out', () => {
+test('there is no discard round after the last question', () => {
     const { rules } = startGame({ questions: ['Only ______.'] });
-    rules.voteToDiscard(ann, true);
-    assert.strictEqual(finishRound(rules, 1, [ann, bob]), null);
-    assert.strictEqual(rules.getRound(ann).roundCount, 1);
+    assert.strictEqual(rules.getPlayers('friday').allowDiscardVote, false);
+    assert.strictEqual(rules.voteToDiscard(ann, true), null);
+});
+
+test('the game ends after the last question, counting its votes once', () => {
+    const { rules, activity } = startGame({ questions: ['One ______.', 'Two ______.'] });
+    rules.joinGame(cat);
+    assert.deepStrictEqual([rules.getRound(ann).isLastRound, rules.getRound(ann).finalScores], [false, null]);
+    assert.strictEqual(finishRound(rules, 1, [ann, bob]).isLastRound, true);
+
+    const expected = [
+        { player: 'ann', score: 5, isWinner: true, prize: null },
+        { player: 'bob', score: 0, isWinner: false, prize: 'heart' },
+        { player: 'cat', score: 0, isWinner: false, prize: 'hippo' }
+    ];
+    assert.deepStrictEqual(finishRound(rules, 2, [ann, bob, cat]).finalScores, expected);
+    assert.strictEqual(activity.at(-1), 'ann GameOver');
+
+    // Every player's page asks for the next round, and nothing else changes the result
+    rules.createRound(bob, 2);
+    assert.strictEqual(rules.submitVote(bob, 1), false);
+    assert.strictEqual(answerWithFirstCard(rules, bob), null);
+    rules.setActive(cat, false);
+    assert.strictEqual(rules.setActive(cat, true).isReturning, false);
+    assert.deepStrictEqual(rules.getRound(cat).finalScores, expected);
+    assert.strictEqual(activity.filter(entry => entry.endsWith('GameOver')).length, 1);
+});
+
+test('a tie has several winners', () => {
+    const { rules } = startGame({ questions: ['Only ______.'] });
+    rules.submitVote(ann, 1);
+    rules.submitVote(bob, 0);
+    [ann, bob].forEach(player => rules.readyForNextRound(player, 1));
+    assert.deepStrictEqual(rules.createRound(ann, 1).finalScores.map(entry => entry.isWinner), [true, true]);
+});
+
+test('everyone who did not win gets a different random prize, and keeps it', () => {
+    const { rules } = startGame({ questions: ['Only ______.'], answers: 300, shuffle: cards => cards.reverse() });
+    finishRound(rules, 1, [ann, bob]);
+    const prizes = () => rules.getRound(ann).finalScores.map(entry => entry.prize);
+    assert.deepStrictEqual(prizes(), [null, PRIZES.at(-1)]);
+
+    // People who join now get one too
+    for (let i = 1; i < PRIZES.length; i++) rules.joinGame({ game: 'friday', playerName: 'player' + i });
+    assert.strictEqual(prizes()[1], PRIZES.at(-1));
+    assert.strictEqual(new Set(prizes().slice(1)).size, PRIZES.length);
+});
+
+test('the lowest scorers share the last prize if there are more players than prizes', () => {
+    const { rules } = rulesWith({ questions: ['Only ______.'], answers: 500 });
+    rules.createGame(ann);
+    const players = Array.from({ length: PRIZES.length + 4 }, (_, i) => ({ game: 'friday', playerName: 'player' + i }));
+    [ann, ...players].forEach(player => rules.joinGame(player));
+    rules.createRound(ann, 0, 'Test');
+
+    // Most votes for the last to join, and one each for the three before, so that prizes don't go in the order they joined
+    const last = players.length;
+    [ann, ...players].forEach((player, i) => {
+        rules.submitVote(player, i < 3 ? last - 1 - i : last);
+        rules.readyForNextRound(player, 1);
+    });
+    const finalScores = rules.createRound(ann, 1).finalScores;
+
+    assert.deepStrictEqual(finalScores.map(entry => entry.prize), [null, ...PRIZES, ...Array(4).fill(LAST_PRIZE)]);
+    assert.deepStrictEqual(finalScores.slice(1, 4).map(entry => entry.score), [1, 1, 1]);
+    assert.ok(finalScores.slice(-4).every(entry => entry.score == 0));
+});
+
+test('every prize has a picture', () => {
+    const page = {};
+    const script = fs.readFileSync(path.join(__dirname, '../javascripts/prizeIcons.js'), 'utf8');
+    vm.runInNewContext(script, page);
+    assert.deepStrictEqual(Object.keys(page.prizeIcons), [...PRIZES, LAST_PRIZE]);
+    for (const prize of [...PRIZES, LAST_PRIZE]) assert.match(page.makePrizeHtml(prize), /<path d="M/);
+});
+
+test('the game ends if the player who goes away was the last not ready', () => {
+    const { rules } = startGame({ questions: ['Only ______.'] });
+    [ann, bob].forEach(player => rules.submitVote(player, 0));
+    rules.readyForNextRound(ann, 1);
+    assert.strictEqual(rules.setActive(bob, false).finalScores[0].score, 2);
+});
+
+test('playing again keeps the players, decks, custom cards and options, and starts everything else afresh', () => {
+    let shuffles = 0;
+    const { rules, activity } = rulesWith({ questions: ['One ______.'], shuffle: cards => { shuffles++; return cards; } });
+    rules.createGame(ann);
+    [ann, bob].forEach(player => rules.joinGame(player));
+    rules.setCustomCards(ann, { answers: ['a caravan'] });
+    rules.createRound(ann, 0, 'Test', { allowReject: false, discardNeeds: 'everyone' });
+    assert.strictEqual(rules.playAgain(ann), null, 'the game is not over');
+
+    answerWithFirstCard(rules, ann);
+    finishRound(rules, 1, [ann, bob]);
+    rules.joinGame(cat);
+    rules.setActive(bob, false);
+    const shufflesBefore = shuffles;
+
+    const round = rules.playAgain(bob);
+    assert.ok(shuffles > shufflesBefore);
+    assert.deepStrictEqual([round.roundCount, round.question, round.finalScores, round.isActive], [1, 'One ______.', null, true]);
+    assert.deepStrictEqual([round.haveSubmitted, round.haveVoted, round.players.list], [false, false, ['ann', 'bob', 'cat']]);
+    assert.deepStrictEqual(scores(rules), [0, 0, 0]);
+    assert.strictEqual(activity.at(-1), 'bob New game');
+    const { allowReject, discardNeeds, selectedDecks } = rules.findGame('friday');
+    assert.deepStrictEqual([allowReject, discardNeeds, selectedDecks], [false, 'everyone', ['Test']]);
+
+    const hands = [ann, bob, cat].flatMap(player => rules.getRound(player).heldCards);
+    assert.strictEqual(new Set(hands).size, 30);
+    assert.ok(hands.includes('a caravan'));
+    assert.strictEqual(rules.playAgain(ann), null, 'somebody else has just clicked');
+});
+
+test('a game does not start without enough cards, and the creator can choose again', () => {
+    const start = (options, custom = {}) => {
+        const { rules } = rulesWith(options);
+        rules.createGame(ann);
+        [ann, bob].forEach(player => rules.joinGame(player));
+        rules.setCustomCards(ann, custom);
+        return { rules, round: rules.createRound(ann, 0, 'Test') };
+    };
+    // Ten to hold, and as many as a question takes to play
+    const questions = ['One ______.', '______ and ______.'];
+    const { rules, round } = start({ questions, answers: 23 });
+    assert.match(round.problem, /23 answer cards, but 2 players need at least 24/);
+    assert.strictEqual(rules.hasStarted(ann), false);
+    assert.strictEqual(rules.findGame('friday').selectedDecks, null);
+
+    assert.strictEqual(start({ questions, answers: 24 }).round.roundCount, 1);
+    assert.strictEqual(start({ questions, answers: 23 }, { answers: ['a caravan'] }).round.roundCount, 1);
+    assert.match(start({ questions: [] }).round.problem, /no question cards/);
 });
 
 test('cards nobody holds are used again when the pile runs out', () => {
@@ -619,9 +750,9 @@ test('a question cannot be rejected in a discard round, or lose its votes to one
 });
 
 test('a card given back when its question is rejected is not also dealt from a reused pile', () => {
-    // 20 held and 1 spare, so Ann's answer takes the last card and Bob's needs the pile again
-    const { rules } = startGame({ answers: 21, questions: ['One ______.', 'Two ______.', 'Three ______ ______ ______.'] });
-    answerWithFirstCard(rules, ann);
+    // 20 held and 2 spare, so Ann's answer takes the last cards and Bob's needs the pile again
+    const { rules } = startGame({ answers: 22, questions: ['Tell us everything.', 'Two ______.'] });
+    rules.submitAnswer(ann, ['answer 0', 'answer 1']);
     answerWithFirstCard(rules, bob);
     assert.ok(!rules.getRound(bob).heldCards.includes('answer 0'), 'Ann may still get this back');
 });

@@ -31,6 +31,7 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 | `index.html` | The lobby: create, join and start a game |
 | `VirtualCards.html` | The game page, served by `/PlayRoundUi`. Most of its logic is in inline scripts |
 | `javascripts/cardApi.js`, `cardUi.js` | Request helpers; card selection effects and `escapeHtml()` |
+| `javascripts/prizeIcons.js` | The pictures for the final scores' consolation prizes. Font Awesome 6, while the rest of the site uses 4 |
 | `cards/*.txt` | The decks, one card per line |
 | `tests/*.test.js` | Server tests, using Node's test runner. `rules` and `decks` call the code directly; `replies` and `server-bugs` start a server |
 | `tests/*.spec.js` | Browser tests, using Playwright. Helpers are in `tests/support/game.js` |
@@ -46,6 +47,9 @@ Use Node 20 or later. The README's "node 4.2.3" is out of date. CI runs both tes
 4. Clicking an answer sends `/SubmitVote`.
 5. After `/NextRound`, every player's page also sends `/CreateRound`. The server acts only on the one that arrives when everyone active is ready. They look like duplicates, but removing them stops the game moving on.
 6. Players can vote for a discard round from the player list (`/VoteToDiscard`). If enough of the active players have, the next round is one: `isDiscardRound` is true and no black card is used or can be rejected. Each player sends `/Discard` with any number of cards, or none. Anyone who joins during it takes part. There is no voting and no `/NextRound`: the server starts the next round once everyone active has finished. A message in the gap after the last answer card names the latest player to vote, with a button to join in, then tells everyone when a discard round is next.
+7. When the last question has been played, "Next Round" reads "Final scores", and the game ends (`isOver`) instead of starting a round. `finalScores` tells the page to show the winner in place of the cards, with a trophy, and a random prize from `PRIZES` for everyone else. If those run out, the lowest scorers all get `LAST_PRIZE`. Anyone's click on "Play again" sends `/PlayAgain`, which starts again at round 1 for everyone, with the same players, decks, custom cards and options, reshuffled, and scores at 0.
+
+Answer cards are reused when the pile runs out. The first `/CreateRound` returns `problem`, which the lobby shows, if the chosen decks have too few cards for the players.
 
 Nobody waits for a player who is away. There are three ways to be away, and they differ in how a player comes back:
 

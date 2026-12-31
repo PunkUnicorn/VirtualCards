@@ -136,3 +136,35 @@ div.card-fixed-top {
 .discard-notice button {
     width: 100%;
 }
+
+/* The final scores */
+.fa.game-over-trophy { /* .fa as well, to beat its font size */
+    font-size: 110px;
+    color: #D9A400;
+    text-shadow: 2px 2px 3px #777777;
+}
+
+.game-over-scores td:first-child {
+    width: 64px;
+    text-align: center;
+}
+
+.game-over-scores {
+    max-width: 360px;
+    margin: 16px auto 24px;
+}
+
+.game-over-winner {
+    font-weight: bold;
+}
+
+.game-over-winner .fa-trophy {
+    color: #D9A400;
+}
+
+.prize-icon {
+    height: 1.1em;
+    width: 1.4em; /* the same for all, so that they line up */
+    vertical-align: middle;
+    fill: #734242;
+}
