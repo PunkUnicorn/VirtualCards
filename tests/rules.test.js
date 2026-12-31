@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const hashmap = require('../hashmap-2.0.4/hashmap');
-const { createRules, countBlanks, threeHOURS, PRIZES } = require('../server/rules');
+const { createRules, countBlanks, threeHOURS, PRIZES, LAST_PRIZE } = require('../server/rules');
 
 const ann = { game: 'friday', playerName: 'ann' };
 const bob = { game: 'friday', playerName: 'bob' };
@@ -551,20 +551,38 @@ test('everyone who did not win gets a different random prize, and keeps it', () 
     const prizes = () => rules.getRound(ann).finalScores.map(entry => entry.prize);
     assert.deepStrictEqual(prizes(), [null, PRIZES.at(-1)]);
 
-    // People who join now get one too, and only share once there are more players than prizes
+    // People who join now get one too
     for (let i = 1; i < PRIZES.length; i++) rules.joinGame({ game: 'friday', playerName: 'player' + i });
     assert.strictEqual(prizes()[1], PRIZES.at(-1));
     assert.strictEqual(new Set(prizes().slice(1)).size, PRIZES.length);
-    rules.joinGame(cat);
-    assert.ok(PRIZES.includes(prizes().at(-1)));
+});
+
+test('the lowest scorers share the last prize if there are more players than prizes', () => {
+    const { rules } = rulesWith({ questions: ['Only ______.'], answers: 500 });
+    rules.createGame(ann);
+    const players = Array.from({ length: PRIZES.length + 4 }, (_, i) => ({ game: 'friday', playerName: 'player' + i }));
+    [ann, ...players].forEach(player => rules.joinGame(player));
+    rules.createRound(ann, 0, 'Test');
+
+    // Most votes for the last to join, and one each for the three before, so that prizes don't go in the order they joined
+    const last = players.length;
+    [ann, ...players].forEach((player, i) => {
+        rules.submitVote(player, i < 3 ? last - 1 - i : last);
+        rules.readyForNextRound(player, 1);
+    });
+    const finalScores = rules.createRound(ann, 1).finalScores;
+
+    assert.deepStrictEqual(finalScores.map(entry => entry.prize), [null, ...PRIZES, ...Array(4).fill(LAST_PRIZE)]);
+    assert.deepStrictEqual(finalScores.slice(1, 4).map(entry => entry.score), [1, 1, 1]);
+    assert.ok(finalScores.slice(-4).every(entry => entry.score == 0));
 });
 
 test('every prize has a picture', () => {
     const page = {};
     const script = fs.readFileSync(path.join(__dirname, '../javascripts/prizeIcons.js'), 'utf8');
     vm.runInNewContext(script, page);
-    assert.deepStrictEqual(Object.keys(page.prizeIcons), PRIZES);
-    for (const prize of PRIZES) assert.match(page.makePrizeHtml(prize), /<path d="M/);
+    assert.deepStrictEqual(Object.keys(page.prizeIcons), [...PRIZES, LAST_PRIZE]);
+    for (const prize of [...PRIZES, LAST_PRIZE]) assert.match(page.makePrizeHtml(prize), /<path d="M/);
 });
 
 test('the game ends if the player who goes away was the last not ready', () => {

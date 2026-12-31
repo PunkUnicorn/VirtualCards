@@ -335,20 +335,20 @@ const PRIZES = [
     'paper-plane', 'bicycle', 'fish', 'wrench', 'hammer', 'ruler-vertical',
     'bone', 'bugs', 'carrot', 'cheese', 'oil-can', 'pizza-slice'
 ];
+const LAST_PRIZE = 'poo'; // for the lowest scorers, if there are more players than prizes
 
 // The final scores, highest first, or null if the game is not over. A tie has several winners, and everyone else gets
-// a different prize, unless there are more of them than prizes
+// a different prize until they run out
 function getFinalScores(gameObj) {
     if (!gameObj.isOver) return null;
-    var scores = gameObj.list.map(player => ({ player, score: gameObj.playerActivity.get(player).score }));
-    var best = Math.max(...scores.map(({ score }) => score));
-    var prizesGiven = 0;
-    return scores
-        .map(({ player, score }) => {
-            var isWinner = score > 0 && score == best;
-            return { player, score, isWinner, prize: isWinner ? null : gameObj.prizes[prizesGiven++ % gameObj.prizes.length] };
-        })
+    var scores = gameObj.list
+        .map(player => ({ player, score: gameObj.playerActivity.get(player).score }))
         .sort((a, b) => b.score - a.score);
+    var winnerCount = scores.filter(({ score }) => score > 0 && score == scores[0].score).length;
+    return scores.map(({ player, score }, i) => {
+        var isWinner = i < winnerCount;
+        return { player, score, isWinner, prize: isWinner ? null : gameObj.prizes[i - winnerCount] || LAST_PRIZE };
+    });
 }
 
 // Why the chosen decks can't be played, or null if they can. Everyone holds ten cards, and those they play are not
@@ -1243,4 +1243,4 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
     };
 }
 
-module.exports = { createRules, countBlanks, threeHOURS, PRIZES };
+module.exports = { createRules, countBlanks, threeHOURS, PRIZES, LAST_PRIZE };
