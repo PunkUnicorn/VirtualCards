@@ -329,13 +329,25 @@ function isDiscardRoundNext(gameObj) {
     return votes.players.length >= votes.needed && !haveQuestionsRunOut(gameObj);
 }
 
-// The final scores, highest first, or null if the game is not over. A tie has several winners
+// What everyone who didn't win gets instead of a trophy. Each needs a picture in javascripts/prizeIcons.js
+const PRIZES = [
+    'heart', 'hippo', 'bomb', 'paperclip', 'mug-hot', 'martini-glass',
+    'paper-plane', 'bicycle', 'fish', 'wrench', 'hammer', 'ruler-vertical',
+    'bone', 'bugs', 'carrot', 'cheese', 'oil-can', 'pizza-slice'
+];
+
+// The final scores, highest first, or null if the game is not over. A tie has several winners, and everyone else gets
+// a different prize, unless there are more of them than prizes
 function getFinalScores(gameObj) {
     if (!gameObj.isOver) return null;
     var scores = gameObj.list.map(player => ({ player, score: gameObj.playerActivity.get(player).score }));
     var best = Math.max(...scores.map(({ score }) => score));
+    var prizesGiven = 0;
     return scores
-        .map(({ player, score }) => ({ player, score, isWinner: score > 0 && score == best }))
+        .map(({ player, score }) => {
+            var isWinner = score > 0 && score == best;
+            return { player, score, isWinner, prize: isWinner ? null : gameObj.prizes[prizesGiven++ % gameObj.prizes.length] };
+        })
         .sort((a, b) => b.score - a.score);
 }
 
@@ -908,6 +920,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         if (gameObj.isOver) return; // every player's page asks for the next round
         updateScore(gameObj);
         gameObj.isOver = true;
+        gameObj.prizes = shuffle(PRIZES.slice()); // now, so that every page shows the same ones
         bringBackReturning(gameObj);
         // Tells every page to show the final scores. Not kept as anyone's last activity
         broadcastChange({ ...gameObj.playerActivity.get(gameObj.list[0]), lastActivity: 'GameOver' }, gameObj.list[0]);
@@ -1230,4 +1243,4 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
     };
 }
 
-module.exports = { createRules, countBlanks, threeHOURS };
+module.exports = { createRules, countBlanks, threeHOURS, PRIZES };

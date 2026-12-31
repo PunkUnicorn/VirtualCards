@@ -40,6 +40,7 @@
             var gameObj = {o:{}, blame:{}};
         </script>
         <script src="javascripts/cardUi.js"></script> <!-- cardUi global is set up as functional object here -->
+        <script src="javascripts/prizeIcons.js"></script>
         <script src="javascripts/cardApi.js"></script> <!-- cardApi global is set up as functional object here -->
 
         <script type="text/javascript">
@@ -1045,7 +1046,7 @@
 
             $('#txtFinalScores').empty().append(finalScores.map(function(entry) {
                 return $('<tr>').toggleClass('game-over-winner', entry.isWinner).append(
-                    $('<td>').append(entry.isWinner ? '<span class="fa fa-trophy"></span>' : ''),
+                    $('<td>').append(entry.isWinner ? '<span class="fa fa-trophy"></span>' : makePrizeHtml(entry.prize)),
                     $('<td>').text(nameOf(entry)),
                     $('<td>').text(entry.score));
             }));

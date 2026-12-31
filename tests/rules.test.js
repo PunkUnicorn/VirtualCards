@@ -1,8 +1,11 @@
 // Tests for the game rules, played by calling them. No server or browser needed.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 const hashmap = require('../hashmap-2.0.4/hashmap');
-const { createRules, countBlanks, threeHOURS } = require('../server/rules');
+const { createRules, countBlanks, threeHOURS, PRIZES } = require('../server/rules');
 
 const ann = { game: 'friday', playerName: 'ann' };
 const bob = { game: 'friday', playerName: 'bob' };
@@ -517,9 +520,9 @@ test('the game ends after the last question, counting its votes once', () => {
     assert.strictEqual(finishRound(rules, 1, [ann, bob]).isLastRound, true);
 
     const expected = [
-        { player: 'ann', score: 5, isWinner: true },
-        { player: 'bob', score: 0, isWinner: false },
-        { player: 'cat', score: 0, isWinner: false }
+        { player: 'ann', score: 5, isWinner: true, prize: null },
+        { player: 'bob', score: 0, isWinner: false, prize: 'heart' },
+        { player: 'cat', score: 0, isWinner: false, prize: 'hippo' }
     ];
     assert.deepStrictEqual(finishRound(rules, 2, [ann, bob, cat]).finalScores, expected);
     assert.strictEqual(activity.at(-1), 'ann GameOver');
@@ -540,6 +543,28 @@ test('a tie has several winners', () => {
     rules.submitVote(bob, 0);
     [ann, bob].forEach(player => rules.readyForNextRound(player, 1));
     assert.deepStrictEqual(rules.createRound(ann, 1).finalScores.map(entry => entry.isWinner), [true, true]);
+});
+
+test('everyone who did not win gets a different random prize, and keeps it', () => {
+    const { rules } = startGame({ questions: ['Only ______.'], answers: 300, shuffle: cards => cards.reverse() });
+    finishRound(rules, 1, [ann, bob]);
+    const prizes = () => rules.getRound(ann).finalScores.map(entry => entry.prize);
+    assert.deepStrictEqual(prizes(), [null, PRIZES.at(-1)]);
+
+    // People who join now get one too, and only share once there are more players than prizes
+    for (let i = 1; i < PRIZES.length; i++) rules.joinGame({ game: 'friday', playerName: 'player' + i });
+    assert.strictEqual(prizes()[1], PRIZES.at(-1));
+    assert.strictEqual(new Set(prizes().slice(1)).size, PRIZES.length);
+    rules.joinGame(cat);
+    assert.ok(PRIZES.includes(prizes().at(-1)));
+});
+
+test('every prize has a picture', () => {
+    const page = {};
+    const script = fs.readFileSync(path.join(__dirname, '../javascripts/prizeIcons.js'), 'utf8');
+    vm.runInNewContext(script, page);
+    assert.deepStrictEqual(Object.keys(page.prizeIcons), PRIZES);
+    for (const prize of PRIZES) assert.match(page.makePrizeHtml(prize), /<path d="M/);
 });
 
 test('the game ends if the player who goes away was the last not ready', () => {

@@ -37,12 +37,18 @@ test('the game ends with a winner, and one click starts it again for everyone', 
         await playOnlyRound(alice, bob);
         await expect(alice.gameOver).toContainText('Bob wins!');
         await expect(bob.gameOver).toContainText('You win!');
+        const prizes = [];
         for (const player of [alice, bob]) {
+            const prize = player.finalScores.nth(1).getByRole('img');
+            await expect(prize).toBeVisible();
+            prizes.push(await prize.getAttribute('aria-label'));
             await expect(player.finalScores).toHaveText([/2$/, /0$/]);
             await expect(player.finalScores.first().locator('.fa-trophy')).toHaveCount(1);
             await expect(player.hand.first()).toBeHidden();
             await expect(player.question).toBeHidden();
         }
+
+        expect(prizes[0]).toBe(prizes[1]); // everyone sees the same one
 
         await again.playAgainButton.click();
         for (const player of [alice, bob]) {
