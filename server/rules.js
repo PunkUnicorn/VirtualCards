@@ -315,10 +315,39 @@ function countDiscardVotes(gameObj) {
     };
 }
 
-// Not when the questions have run out, because the game could not carry on afterwards
+function haveQuestionsRunOut(gameObj) {
+    return gameObj.blackCardIndex >= gameObj.blackCards.length;
+}
+
+// Not after the last question, because the game is over then
+function canVoteToDiscard(gameObj) {
+    return gameObj.allowDiscardVote && !haveQuestionsRunOut(gameObj);
+}
+
 function isDiscardRoundNext(gameObj) {
     var votes = countDiscardVotes(gameObj);
-    return votes.players.length >= votes.needed && gameObj.blackCardIndex < gameObj.blackCards.length;
+    return votes.players.length >= votes.needed && !haveQuestionsRunOut(gameObj);
+}
+
+// The final scores, highest first, or null if the game is not over. A tie has several winners
+function getFinalScores(gameObj) {
+    if (!gameObj.isOver) return null;
+    var scores = gameObj.list.map(player => ({ player, score: gameObj.playerActivity.get(player).score }));
+    var best = Math.max(...scores.map(({ score }) => score));
+    return scores
+        .map(({ player, score }) => ({ player, score, isWinner: score > 0 && score == best }))
+        .sort((a, b) => b.score - a.score);
+}
+
+// Why the chosen decks can't be played, or null if they can. Everyone holds ten cards, and those they play are not
+// used again until the next question
+function findDeckProblem(gameObj, countCards) {
+    if (gameObj.blackCards.length == 0) return 'Those decks have no question cards. Please tick another deck.';
+
+    var players = gameObj.list.length;
+    var needed = players * (TENCARDS + Math.max(1, ...gameObj.blackCards.map(countCards)));
+    if (gameObj.whiteCards.length >= needed) return null;
+    return `Those decks have ${gameObj.whiteCards.length} answer cards, but ${players} player${players == 1 ? ' needs' : 's need'} at least ${needed}. Please tick more decks.`;
 }
 
 // The active players in this round. Not anyone who joined since it started
@@ -367,6 +396,7 @@ function getHoldUp(gameObj) {
 // only once at least half of the players are, so that the first to finish can't hurry everyone else
 function getCanCarryOnWithout(gameObj, playerName) {
     var holdUp = getHoldUp(gameObj);
+    if (gameObj.isOver) return [];
     var isWaiting = getActiveInRound(gameObj).includes(playerName) && !holdUp.players.includes(playerName);
     return isWaiting && holdUp.players.length * 2 <= holdUp.activeCount ? holdUp.players : [];
 }
@@ -392,7 +422,7 @@ function canRejectQuestion(gameObj, playerName) {
         && !gameObj.round.isDiscardRound
         && !hasEveryoneAnswered(gameObj)
         && gameObj.votes.count() == 0
-        && gameObj.blackCardIndex < gameObj.blackCards.length;
+        && !haveQuestionsRunOut(gameObj);
 }
 
 function updateScore(gameObj) {
@@ -712,6 +742,8 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
             }
         }
         cloneOfRound.haveScores = false;
+        cloneOfRound.isLastRound = !cloneOfRound.isDiscardRound && haveQuestionsRunOut(games[gameInfo.index]);
+        cloneOfRound.finalScores = getFinalScores(games[gameInfo.index]);
 
         if (check.allVoted && !cloneOfRound.isDiscardRound) {
             cloneOfRound.scores = playerScores;
@@ -807,6 +839,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         gameObj.creator = pram.playerName;
         gameObj.createdOn = now();
         gameObj.roundCount = 0;
+        gameObj.isOver = false; // true once the questions run out, until somebody plays again
         gameObj.heldCards = null;
         gameObj.customCards = { [WHITE]: [], [BLACK]: [] };
         // The creator can change these when starting the game
@@ -837,7 +870,8 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
 
     // Every player's page asks for each new round. `current` is the round they are on, so only the first to ask
     // once everyone is ready creates one. `decks` is the chosen deck titles, separated by commas, and `options`
-    // has any of DEFAULT_OPTIONS that the creator changed. Both only matter for the first round.
+    // has any of DEFAULT_OPTIONS that the creator changed. Both only matter for the first round, which returns
+    // { problem } if there are not enough cards to play with.
     function createRound(pram, current, decks, options) {
         var gameInfo = getGameIndex(games, pram);
         if (!gameInfo.gameExists) return null;
@@ -846,23 +880,64 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         if (canDoNextRoundCheck(gameObj, gameObj.roundCount).waitForPriorRound) return null;
 
         var initGame = (gameObj.roundCount == 0);
-        if (initGame) {
-            console.log('Decks:', decks);
-            createDeck(games, gameInfo, decks);
-            console.log('dealt cards');
-        }
-
         // Only the creator can make the first round
         var mayCreate = !initGame || pram.playerName === gameObj.creator;
 
         // Any tom, dick or harry can make subsequent rounds as long as the round hasn't been created already
         if (mayCreate && current == gameObj.roundCount) {
-            if (initGame) Object.assign(gameObj, DEFAULT_OPTIONS, options);
-            if (!startRound(games, gameInfo, initGame)) return null;
-            if (initGame) dealFirstCards(games, gameInfo);
+            if (initGame) {
+                console.log('Decks:', decks);
+                createDeck(games, gameInfo, decks);
+                const haveNoCards = gameObj.blackCards.length == 0 && gameObj.whiteCards.length == 0;
+                const problem = findDeckProblem(gameObj, card => countBlanks(makeUnderscoresTheSame(getCardText(gameObj, BLACK, card))));
+                if (problem) {
+                    gameObj.selectedDecks = null; // so that the creator can choose again
+                    return haveNoCards ? null : { problem };
+                }
+                Object.assign(gameObj, DEFAULT_OPTIONS, options);
+            }
+            var hasStartedRound = startRound(games, gameInfo, initGame);
+            if (initGame && hasStartedRound) dealFirstCards(games, gameInfo);
         }
 
         return gameObj.round ? cloneRound(games, gameInfo, pram) : null;
+    }
+
+    // The last question has been played. Its votes are counted now, because there is no next round to do it
+    function endGame(gameObj) {
+        if (gameObj.isOver) return; // every player's page asks for the next round
+        updateScore(gameObj);
+        gameObj.isOver = true;
+        bringBackReturning(gameObj);
+        // Tells every page to show the final scores. Not kept as anyone's last activity
+        broadcastChange({ ...gameObj.playerActivity.get(gameObj.list[0]), lastActivity: 'GameOver' }, gameObj.list[0]);
+    }
+
+    // Starts again with the same players, decks and options, but reshuffled and with no scores. One click does it for
+    // everyone. Returns null if the game is not over, perhaps because somebody else has just clicked
+    function playAgain(pram) {
+        var gameInfo = findRound(pram);
+        if (!gameInfo) return null;
+        var gameObj = games[gameInfo.index];
+        if (!gameObj.isOver) return null;
+
+        gameObj.isOver = false;
+        gameObj.roundCount = 0;
+        gameObj.discardVotes.clear();
+        for (const player of gameObj.list) {
+            var activity = gameObj.playerActivity.get(player);
+            activity.score = 0;
+            activity.lastActivity = 'New game';
+            activity.lastActivityOn = now();
+        }
+        gameObj.leftPage.delete(pram.playerName);
+        setPlayerActive(gameObj, pram.playerName, true);
+
+        createDeck(games, gameInfo);
+        startRound(games, gameInfo, true);
+        dealFirstCards(games, gameInfo);
+        updateActivity(gameObj, pram.playerName, 'New game');
+        return cloneRound(games, gameInfo, pram);
     }
 
     // Returns false if there are no questions left
@@ -871,8 +946,9 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
 
         var gameObj = games[gameInfo.index];
         var isDiscardRound = !initGame && isDiscardRoundNext(gameObj);
-        if (gameObj.blackCardIndex >= gameObj.blackCards.length) {
-            // HAVE RUN OUT OF CARDS!!!!! (or no decks were selected)
+        if (haveQuestionsRunOut(gameObj)) {
+            // HAVE RUN OUT OF CARDS!!!!!
+            if (!initGame) endGame(gameObj);
             return false;
         }
 
@@ -917,7 +993,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         var gameInfo = findRound(pram);
         if (!gameInfo) return null;
         var gameObj = games[gameInfo.index];
-        if (gameObj.round.isDiscardRound) return null;
+        if (gameObj.round.isDiscardRound || gameObj.isOver) return null;
         if (questionNumber !== undefined && questionNumber !== gameObj.round.questionNumber) return null;
 
         var blankCount = gameObj.round.questionBlankCount;
@@ -984,7 +1060,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         var gameInfo = findRound(pram);
         if (!gameInfo) return null;
         var gameObj = games[gameInfo.index];
-        if (!gameObj.allowDiscardVote) return null;
+        if (!canVoteToDiscard(gameObj)) return null;
         if (gameObj.round.isDiscardRound || !isPlayerActive(gameObj, pram.playerName)) return null;
 
         if (wanted) gameObj.discardVotes.add(pram.playerName);
@@ -1000,7 +1076,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
         var gameInfo = getGameIndex(games, pram);
         if (!gameInfo.gameExists || !gameInfo.playerInGame) return false;
         var gameObj = games[gameInfo.index];
-        if (gameObj.round && gameObj.round.isDiscardRound) return false;
+        if (gameObj.isOver || gameObj.round && gameObj.round.isDiscardRound) return false;
         if (!Number.isInteger(vote) || !(vote in gameObj.list)) return false;
 
         gameObj.votes.set(pram.playerName.toString(), vote);
@@ -1037,7 +1113,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
     // when somebody has already voted, or from the scores to voting
     function isTooLateForRound(gameObj, playerName) {
         var active = getActiveInRound(gameObj);
-        if (gameObj.round.isDiscardRound || active.length == 0) return false;
+        if (gameObj.isOver || gameObj.round.isDiscardRound || active.length == 0) return false;
         if (!gameObj.round.players.list.includes(playerName)) return false; // nobody waits for them anyway
         if (!hasAnswered(gameObj, playerName)) return gameObj.votes.count() > 0;
         return !gameObj.votes.has(playerName) && active.every(player => gameObj.votes.has(player));
@@ -1134,7 +1210,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
             activity: list.map(player => gameObj.playerActivity.get(player)),
             list: list,
             discardVotes: countDiscardVotes(gameObj),
-            allowDiscardVote: gameObj.allowDiscardVote,
+            allowDiscardVote: gameObj.roundCount == 0 ? gameObj.allowDiscardVote : canVoteToDiscard(gameObj),
             game: name,
             roundCount: gameObj.roundCount
         };
@@ -1148,7 +1224,7 @@ function createRules({ allCards, broadcastChange, carryOnAfter = 30 * 1000, shuf
     }
 
     return {
-        joinGame, createGame, setCustomCards, createRound, getRound, submitAnswer, rejectQuestion, discard, voteToDiscard, submitVote, readyForNextRound,
+        joinGame, createGame, setCustomCards, createRound, getRound, submitAnswer, rejectQuestion, discard, voteToDiscard, submitVote, readyForNextRound, playAgain,
         setActive, playerLeft, playerSeen, carryOnWithout, isInGame, hasStarted, findGame, getPlayers, getGameNames,
         purgeOldGames: () => purgeOldGames(games, now())
     };

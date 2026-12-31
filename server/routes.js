@@ -346,7 +346,7 @@ function createRequestHandler({ allCards, rules, live, presence }) {
         };
         var hadStarted = rules.hasStarted(pram);
         var round = rules.createRound(pram, getCurrent(reqObj), reqObj.query.Decks, options);
-        if (round && !hadStarted) {
+        if (round && !round.problem && !hadStarted) {
             // Someone may have left while in the lobby
             for (const playerName of rules.findGame(pram.game).list) presence.expect({ game: pram.game, playerName });
         }
@@ -416,6 +416,13 @@ function createRequestHandler({ allCards, rules, live, presence }) {
         var round = rules.readyForNextRound(pram, getCurrent(reqObj));
         if (round) sendJson(res, round);
         else res.end('error');
+    }
+
+    function playAgain(reqObj, res) {
+        var pram = preamble(reqObj);
+        var round = pram.isOk && rules.playAgain(pram);
+        if (round) sendJson(res, round);
+        else res.end();
     }
 
     function active(reqObj, res) {
@@ -488,6 +495,7 @@ function createRequestHandler({ allCards, rules, live, presence }) {
             case '/SubmitVote':   return submitVote(reqObj, res);
             case '/UpdateRound':  return updateRound(reqObj, res);
             case '/NextRound':    return nextRound(reqObj, res);
+            case '/PlayAgain':    return playAgain(reqObj, res);
             case '/Games':        return gameNames(reqObj, res);
             case '/Players':      return players(reqObj, res);
             case '/Active':       return active(reqObj, res);

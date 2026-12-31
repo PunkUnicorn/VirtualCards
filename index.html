@@ -572,11 +572,14 @@
                     if (!viewModel.isStarted() && !await sendCustomCards()) return;
 
                     const query = gameQuery(viewModel.game()) + '&Current=0';
-                    await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam()
+                    const reply = await cardApi.get('/CreateRound' + query + '&Decks=' + getSelectedDecksParam()
                         + '&AllowReject=' + viewModel.allowReject()
                         + '&RejectNeeds=' + viewModel.rejectNeeds()
                         + '&AllowDiscardVote=' + viewModel.allowDiscardVote()
                         + '&DiscardNeeds=' + viewModel.discardNeeds());
+                    // Plain text if there is no round, for example because the game has already started
+                    const round = reply.startsWith('{') ? JSON.parse(reply) : {};
+                    if (round.problem) return showStartProblem(round.problem);
                     // This calls the waiting players in, so there has to be a round for them first
                     await cardApi.get('/NextRound' + query);
                 }
@@ -587,11 +590,10 @@
             async function sendCustomCards() {
                 const questions = viewModel.customQuestions().split('\n');
                 const answers = viewModel.customAnswers().split('\n');
-                const hasCards = [...questions, ...answers].some(line => line.trim().length > 0);
 
                 let problem = '';
-                if (hasCards && !viewModel.decks().some(deck => deck.selected)) {
-                    problem = 'Please tick at least one deck as well, so that there are enough cards to go round.';
+                if (!viewModel.decks().some(deck => deck.selected)) {
+                    problem = 'Please tick at least one deck, so that there are enough cards to go round.';
                 } else {
                     // Sent even when empty, in case an earlier try at starting sent some that have since been removed
                     const reply = await cardApi.get('/CustomCards' + gameQuery(viewModel.game()), {
@@ -602,9 +604,14 @@
                     if (reply.length > 0) problem = JSON.parse(reply).problem || '';
                 }
 
+                showStartProblem(problem);
+                return !problem;
+            }
+
+            // Says why the game can't start, or clears that if `problem` is empty
+            function showStartProblem(problem) {
                 viewModel.customCardsProblem(problem);
                 if (problem) document.getElementById('customCardsProblem').scrollIntoView({ block: 'center' });
-                return !problem;
             }
 
             function gameQuery(gameName) {

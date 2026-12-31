@@ -95,6 +95,12 @@
 
                                 break;
                             
+                            case 'GameOver':
+                            case 'New game':
+                                keepVote = false;
+                                triggerRefresh = true;
+                                break;
+
                             case 'Back':
                             case 'Away':
                             case 'Rejected':
@@ -104,6 +110,12 @@
                         }
                     } else {
                         switch (dataObj.lastActivity) {
+                            case 'GameOver':
+                            case 'New game':
+                                keepVote = false;
+                                triggerRefresh = true;
+                                break;
+
                             case 'Back': // the page was closed or offline, and is not now
                             case 'Away': // have been forced 'away'
                                 triggerRefresh = true;
@@ -225,6 +237,7 @@
                     setVolume('sndClickVote', vol);
                     setVolume('sndVote', vol);
                     setVolume('sndClank', vol);
+                    setVolume('sndFanfare', vol);
                  };
                // https://msdn.microsoft.com/en-us/library/windows/apps/hh441314.aspx
                 const pleaseWAITrendering = 100;
@@ -261,6 +274,13 @@
         <div class='w3-padding-tiny main-card-area'>
             <div class='w3-row' style="{{christmas:background-image: url(Christmas/BottomRight.jpg),url(Christmas/BottomLeft.jpg), url(Christmas/TopRightHolly.jpg);background-size: 25%,25%,25%;}}">
                 <div style="text-align: center; font-size: smaller;"><p  style="font-size: smaller;"><i style="font-size: smaller ;margin-right: 15px;">Any glitches, press F5 to refresh the page</i></p></div>
+                <div id='gameOver' class='w3-card-16 card-area w3-container w3-col m6 w3-center w3-animate-opacity' style='display:none'>
+                    <div class='game-over-trophy fa fa-trophy'></div>
+                    <h2 id='txtWinner'></h2>
+                    <table class='w3-table w3-bordered game-over-scores'><tbody id='txtFinalScores'></tbody></table>
+                    <button id='btnPlayAgain' class='w3-btn w3-purple w3-large' onclick='onPlayAgain(gameObj, passName, playerName)'>Play again <span class='fa fa-repeat'></span></button>
+                    <p class='w3-small'>Same players and decks, reshuffled, with the scores back to nought</p>
+                </div>
                 <div id='CardHolder' class='w3-card-16 card-area w3-col w3-container m6 w3-animate-opacity w3-slim'>
                     <div id='buttonHolder' class='w3-right'>
                         <button class='w3-btn submit-answer-btn w3-purple w3-animate-opacity' onclick='onSubmitAnswer(gameObj, passName, playerName); putQuestoinsInView();'>Submit <span class='fa fa-paper-plane'> </span><span class='wait-for-submit fa fa-bell w3-small w3-spin'/></button>
@@ -308,7 +328,7 @@
                     <div id='QuestionsAndAnswersBottom'></div>
                     <div class='w3-padding-tiny'>
                         <button id='btnAutoRefresh' class='w3-btn w3-padding-tiny w3-margin-tiny w3-medium w3-left' onclick='onClickAutoRefresh(event, gameObj, passName, playerName)'><span id='autoOff' class='fa fa-toggle-off'> <span class='w3-tiny fa fa-cog'></span></span> <span id='autoOn' class='fa fa-toggle-on'> <span class='w3-tiny fa fa-cog w3-spin'></span> </span></button>
-                        <button id ='btnNextRound' class='w3-btn w3-right w3-animate-opacity w3-black w3-border' onclick='onNextRound(event, gameObj, passName, playerName)'>Next Round <span id="txtNextRound"> </span> <span class='wait-for-next-round fa fa-bell w3-small w3-spin'> </span></button>
+                        <button id ='btnNextRound' class='w3-btn w3-right w3-animate-opacity w3-black w3-border' onclick='onNextRound(event, gameObj, passName, playerName)'><span id="txtNextRound">Next Round</span> <span class='wait-for-next-round fa fa-bell w3-small w3-spin'> </span></button>
                         <span class="card-horizontal w3-right w3-tiny w3-slim" id="txtNextRoundBlame"> </span>
                         <button id='btnRefreshVote'
                             class='w3-btn w3-blue w3-right w3-animate-opacity'
@@ -390,6 +410,9 @@
                 <audio class='set-volume' id='sndClank' preload="auto" volume='0.4'>
                     <source src='sounds/multimedia_rollover_028.mp3' type='audio/mpeg'>
                 </audio>       
+                <audio class='set-volume' id='sndFanfare' preload="auto" volume='0.4'>
+                    <source src='sounds/trumpet_fanfare.mp3' type='audio/mpeg'>
+                </audio>
                 <audio class='set-volume' id='sndWhistle' preload="auto" volume='0.4' controls>
                     <source src='sounds/multimedia_rollover_019.mp3' type='audio/mpeg'>
                 </audio>                  
@@ -780,6 +803,7 @@
                     priorRound.answerCount = 0;
                 } else {
                     priorRound.roundCount = gameObj.o.roundCount;
+                    priorRound.wasOver = !!gameObj.o.finalScores;
                     priorRound.questionNumber = gameObj.o.questionNumber;
                     priorRound.haveSubmitted = gameObj.o.haveSubmitted;
                     priorRound.canVoteYet = gameObj.o.canVoteYet;
@@ -805,7 +829,9 @@
                 if (cardSelection.length > 0) clearCardSelection(gameObj);
                 $('#divQuestionArea').removeClass('card-spin'); // so that drawRound() spins the new question
             }
-            if (typeof priorRound.roundCount != 'undefined' && priorRound.roundCount != gameObj.o.roundCount) {
+            var isNewGame = priorRound.wasOver && !gameObj.o.finalScores; // which may be on the same round and question
+            if (isNewGame && cardSelection.length > 0) clearCardSelection(gameObj);
+            if (isNewGame || typeof priorRound.roundCount != 'undefined' && priorRound.roundCount != gameObj.o.roundCount) {
                 getRefreshed(/*closure->*/cardSelection, gameObj, passName, playerName, false, true);
                 return;
             }
@@ -836,9 +862,12 @@
             drawHoldUp(gameObj);
 
             drawReject(gameObj);
+            drawGameOver(gameObj, playerName);
+            if (gameObj.o.finalScores) return;
 
             window.setTimeout( function (gameObj, priorRound, playerName, isVoteSelectedOnUi) {
                 $('#txtRoundNumber').text('Round ' + gameObj.o.roundCount);
+                $('#txtNextRound').text(gameObj.o.isLastRound ? 'Final scores' : 'Next Round');
 
                 if (!gameObj.o.haveSubmitted) {
                     drawQuestion(gameObj, cardSelection);
@@ -998,6 +1027,44 @@
             }, 0, gameObj, priorRound, playerName, isVoteSelectedOnUi);
 
         };
+
+        // The final scores take the place of the cards, until somebody plays again
+        function drawGameOver(gameObj, playerName) {
+            var finalScores = gameObj.o.finalScores;
+            var isAlreadyShown = $('#gameOver').is(':visible');
+            $('#gameOver').toggle(!!finalScores);
+            $('#CardHolder, #QuestionsAndAnswers').toggle(!finalScores);
+            if (!finalScores) return;
+
+            var nameOf = function(entry) { return entry.player == playerName ? 'You' : entry.player.split('_')[0]; };
+            var winners = finalScores.filter(function(entry) { return entry.isWinner; });
+            var names = winners.map(nameOf).join(', ').replace(/, ([^,]*)$/, ' and $1');
+            $('#txtWinner').text(winners.length == 0 ? 'Game over' :
+                winners.length > 1 ? names + ' tie!' :
+                names + (names == 'You' ? ' win!' : ' wins!'));
+
+            $('#txtFinalScores').empty().append(finalScores.map(function(entry) {
+                return $('<tr>').toggleClass('game-over-winner', entry.isWinner).append(
+                    $('<td>').append(entry.isWinner ? '<span class="fa fa-trophy"></span>' : ''),
+                    $('<td>').text(nameOf(entry)),
+                    $('<td>').text(entry.score));
+            }));
+
+            if (isAlreadyShown) return;
+            $('#gameOver')[0].scrollIntoView({ block: 'center' });
+            if (soundOn) $('#sndFanfare').trigger('stop').trigger('play');
+        }
+
+        // Starts the new game for everyone
+        function onPlayAgain(gameObj, passName, playerName) {
+            if (soundOn) setTimeout(function() { if (soundOn) $("#sndSubmit").trigger('stop').trigger('play'); }, 0);
+
+            var onSuccess = function(cardSelection, gameObj, passName, playerName) {
+                getRefreshed(cardSelection, gameObj, passName, playerName, false);
+            };
+            cardApi.sendSomething(cardSelection, '/PlayAgain?Game=' + encodeURIComponent( passName )
+                + '&Player=' + encodeURIComponent( playerName ), function() {}, onSuccess, gameObj, passName, playerName);
+        }
 
         // Offers to carry on without players who are holding everyone up, once nothing has happened for a while
         var showHoldUpTimer = null;

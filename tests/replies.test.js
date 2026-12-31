@@ -101,6 +101,8 @@ test('the round as a player sees it', async t => {
         holdUp: null,
         haveScores: false,
         scores: [],
+        isLastRound: false,
+        finalScores: null,
         readyForNextRound: false
     });
 

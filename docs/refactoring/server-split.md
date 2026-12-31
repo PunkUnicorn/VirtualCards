@@ -30,11 +30,12 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 | --- | --- |
 | `/JoinGame` | If the game does not exist, the reply names a different game (`WTF!!!1`). With an invite link, the lobby relies on that mismatch to know it should create one. |
 | `/CreateGame` | Returns the new game. It does not add the creator as a player; the lobby joins separately. If another game has the name, the reply is `{"game":"WTF!!","nameTaken":true}`, and the lobby asks for a different one. A creator who asks again before the first round gets the same game back, so that a failed join can be retried. |
-| `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. The game page sends it as a POST and the lobby as a GET, and both must work. The first one also carries the creator's choices, `AllowReject` and `AllowDiscardVote`, which are on unless sent as `false`, `RejectNeeds`, which is `everyone` unless sent as `half`, and `DiscardNeeds`, which is `half` unless sent as `everyone`. |
+| `/CreateRound` | Returns the round as that player sees it, or plain text if the round cannot be created. If the chosen decks have too few cards, the first one returns only `problem`, with a message for the creator, who can then choose again. After the last question it ends the game, and `finalScores` is set. The game page sends it as a POST and the lobby as a GET, and both must work. The first one also carries the creator's choices, `AllowReject` and `AllowDiscardVote`, which are on unless sent as `false`, `RejectNeeds`, which is `everyone` unless sent as `half`, and `DiscardNeeds`, which is `half` unless sent as `everyone`. |
 | `/CustomCards` | How many custom cards were kept, or `problem` with a message for the creator. Empty if the game has started or the player is not its creator; the lobby then carries on. |
 | `/UpdateRound`, `/NextRound`, `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/Active` | Return the round as that player sees it, from `cloneRound()`. |
 | `/UpdateRound` | Returns the plain text `error` if the player or game is unknown, or the first round has not started. The page checks for that exact word. |
 | `/SubmitAnswer`, `/RejectQuestion`, `/Discard`, `/VoteToDiscard` | If it is refused, including because the creator turned it off, the reply is empty. |
+| `/PlayAgain` | Starts a finished game again for everyone, and returns the new round. Empty if the game is not over, including because somebody else has just clicked. The page then refreshes. |
 | `/SubmitVote` | The success reply looks like JSON but is not valid JSON. The page ignores the text. |
 | `/Players`, `/VoteToDiscard` | Players, their activity, who wants a discard round and whether this game allows one. `/Players` is empty if the game is unknown. |
 | `/GetDeckList` | Sent as `application/json`. |
@@ -60,9 +61,8 @@ The pages depend on these replies, including the odd ones. `tests/replies.test.j
 
 The split left these as they were, so that nothing changed for players. Each is a separate change.
 
-- Running out of questions is not handled: the next round is never created. Answers are reused when they run out, but hands still get empty cards if the chosen decks have fewer answers than the players need to hold.
+- Hands still get empty cards if so many people join a game with few answer cards after it starts that there are not enough to go round. The lobby only checks for those there at the start.
 - Live updates go to every connected player in every game, and do not say which game they are about.
 - A vote is accepted before everyone has answered, and an answer can be changed after it is submitted. Only the page discourages this.
 - Card counts come from finding words such as "one" or "two" anywhere in some questions, so "one" inside "everyone" would count.
-- Anyone's `/CreateRound` before the first round builds the decks and fixes the choice of decks, although only the creator's can start the game.
 - A request that repeats `Player=` skips the name checksum, because the two names arrive as a list.
